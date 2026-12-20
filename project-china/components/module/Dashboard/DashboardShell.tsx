@@ -80,7 +80,6 @@ const adminNavGroups = [
       { label: "Products Catalog", href: "/admin/products", icon: Boxes },
       { label: "Manufacturing Catalog", href: "/admin/catalog", icon: Layers3 },
       { label: "Engineering Insights", href: "/admin/insights", icon: BookOpen },
-      { label: "Calculator Pricing", href: "/admin/pricing", icon: Calculator },
       { label: "Categories", href: "/admin/categories", icon: Layers3 },
       { label: "Brands", href: "/admin/brands", icon: Building2 },
       { label: "Inventory & Stock", href: "/admin/inventory", icon: Boxes },
@@ -126,6 +125,7 @@ const superAdminNavGroups = [
   {
     title: "Platform Controls",
     items: [
+      { label: "Hero & Quote Studio", href: "/super-admin/hero-quote", icon: Sparkles },
       { label: "Global Payments", href: "/super-admin/payments", icon: CreditCard },
       { label: "Manufacturing Catalog", href: "/admin/catalog", icon: Layers3 },
       { label: "Engineering Insights", href: "/admin/insights", icon: BookOpen },

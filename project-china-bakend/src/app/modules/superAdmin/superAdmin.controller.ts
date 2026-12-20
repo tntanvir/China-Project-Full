@@ -73,6 +73,89 @@ const getMonitoring = catchAsync(async (_req: Request, res: Response) => {
     });
 });
 
+const getHeroConfig = catchAsync(async (_req: Request, res: Response) => {
+    const result = await SuperAdminService.getHeroConfig();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero & calculator configuration fetched successfully.",
+        data: result,
+    });
+});
+
+const updateHeroConfig = catchAsync(async (req: Request & { user?: { id?: string; userId?: string } }, res: Response) => {
+    const result = await SuperAdminService.updateHeroConfig(
+        req.body,
+        req.user?.id || req.user?.userId,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero & calculator configuration updated successfully.",
+        data: result,
+    });
+});
+
+const createHeroSlide = catchAsync(async (req: Request & { user?: { id?: string; userId?: string } }, res: Response) => {
+    const result = await SuperAdminService.createHeroSlide(
+        req.body || {},
+        req.file,
+        req.user?.id || req.user?.userId,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.CREATED,
+        success: true,
+        message: "Hero background slide added successfully.",
+        data: result,
+    });
+});
+
+const updateHeroSlide = catchAsync(async (req: Request & { user?: { id?: string; userId?: string } }, res: Response) => {
+    const result = await SuperAdminService.updateHeroSlide(
+        String(req.params.id),
+        req.body || {},
+        req.file,
+        req.user?.id || req.user?.userId,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero background slide updated successfully.",
+        data: result,
+    });
+});
+
+const deleteHeroSlide = catchAsync(async (req: Request & { user?: { id?: string; userId?: string } }, res: Response) => {
+    const result = await SuperAdminService.deleteHeroSlide(
+        String(req.params.id),
+        req.user?.id || req.user?.userId,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero background slide deleted successfully.",
+        data: result,
+    });
+});
+
+const resetHeroConfig = catchAsync(async (req: Request & { user?: { id?: string; userId?: string } }, res: Response) => {
+    const result = await SuperAdminService.resetHeroConfig(
+        req.user?.id || req.user?.userId,
+    );
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero & calculator configuration reset to defaults.",
+        data: result,
+    });
+});
+
 export const SuperAdminController = {
     getOverview,
     getSettings,
@@ -80,4 +163,10 @@ export const SuperAdminController = {
     getAuditLogs,
     getSecurityCenter,
     getMonitoring,
+    getHeroConfig,
+    updateHeroConfig,
+    createHeroSlide,
+    updateHeroSlide,
+    deleteHeroSlide,
+    resetHeroConfig,
 };

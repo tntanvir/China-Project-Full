@@ -105,20 +105,20 @@ export const PARTNERSHIP_TRANSLATIONS: Record<string, PartnershipDictionary> = {
     },
     bsyPartnership: {
       badge: "CO-ENGINEERED HARDWARE ECOSYSTEM",
-      title: "Strategic Partnership: FT PCB & BSY Tech",
+      title: "Strategic Partnership: FT PCB & FT HU TECH",
       subtitle: "Closing the Gap Between Hardware Design and Factory Production",
       description:
-        "FT PCB Company and BSY Tech Company have joined forces to deliver an end-to-end hardware development ecosystem. By uniting BSY Tech’s advanced engineering design solutions with FT PCB’s precision fabrication lines, we eliminate standard hand-off friction—taking your electronic designs from layout to verified hardware faster and with zero design compromises.",
-      learnMoreText: "Learn more about BSY Tech’s engineering solutions at www.bsytech.com.",
-      websiteUrl: "https://www.bsytech.com",
-      websiteDisplay: "www.bsytech.com",
+        "FT PCB and FT HU TECH have joined forces to deliver an end-to-end hardware development ecosystem. By uniting FT HU TECH’s advanced engineering design solutions with FT PCB’s precision fabrication lines, we eliminate standard hand-off friction—taking your electronic designs from layout to verified hardware faster and with zero design compromises.",
+      learnMoreText: "Connect with the FT PCB & FT HU TECH Engineering Alliance",
+      websiteUrl: "#apply-partnership",
+      websiteDisplay: "FT HU TECH Engineering",
       benefitsTitle: "Why This Partnership Benefits Your Hardware Projects",
       benefitsDescription:
         "Traditional hardware procurement separates the design team from the fabrication floor, leading to repeated revision loops, unexpected fabrication delays, and yield issues. Our unified model resolves this at every phase",
       highlights: [
         {
           title: "Unified Engineering Handshake",
-          desc: "BSY Tech's schematics and high-speed multi-layer layouts integrate directly into FT PCB's CAM Genesis2000 kernels, eliminating manual conversion errors.",
+          desc: "FT HU TECH's schematics and high-speed multi-layer layouts integrate directly into FT PCB's CAM Genesis2000 kernels, eliminating manual conversion errors.",
           tag: "Zero EQs",
         },
         {
@@ -128,7 +128,7 @@ export const PARTNERSHIP_TRANSLATIONS: Record<string, PartnershipDictionary> = {
         },
         {
           title: "24h Priority Prototyping",
-          desc: "Fast-track pilot lines pre-allocated to receive verified BSY Tech Gerber packages without engineering hold delays.",
+          desc: "Fast-track pilot lines pre-allocated to receive verified FT HU TECH Gerber packages without engineering hold delays.",
           tag: "24h Fast Track",
         },
         {
@@ -149,7 +149,7 @@ export const PARTNERSHIP_TRANSLATIONS: Record<string, PartnershipDictionary> = {
           phase: "Phase 02: DFM & CAM Clearance",
           title: "Automated Pre-Flight DFM Review",
           traditional: "Layout exported in isolation; factory CAM review discovers 15+ trace clearance and annular ring issues.",
-          unified: "FT PCB factory manufacturing rules directly embedded into BSY Tech layout design rule checks.",
+          unified: "FT PCB factory manufacturing rules directly embedded into FT HU TECH layout design rule checks.",
           impact: "Instant Pre-Flight Sign-Off",
         },
         {
@@ -334,20 +334,20 @@ export const PARTNERSHIP_TRANSLATIONS: Record<string, PartnershipDictionary> = {
     },
     bsyPartnership: {
       badge: "协同工程硬件生态闭环",
-      title: "Strategic Partnership: FT PCB & BSY Tech",
+      title: "Strategic Partnership: FT PCB & FT HU TECH",
       subtitle: "Closing the Gap Between Hardware Design and Factory Production",
       description:
-        "FT PCB Company and BSY Tech Company have joined forces to deliver an end-to-end hardware development ecosystem. By uniting BSY Tech’s advanced engineering design solutions with FT PCB’s precision fabrication lines, we eliminate standard hand-off friction—taking your electronic designs from layout to verified hardware faster and with zero design compromises.",
-      learnMoreText: "Learn more about BSY Tech’s engineering solutions at www.bsytech.com.",
-      websiteUrl: "https://www.bsytech.com",
-      websiteDisplay: "www.bsytech.com",
+        "FT PCB and FT HU TECH have joined forces to deliver an end-to-end hardware development ecosystem. By uniting FT HU TECH’s advanced engineering design solutions with FT PCB’s precision fabrication lines, we eliminate standard hand-off friction—taking your electronic designs from layout to verified hardware faster and with zero design compromises.",
+      learnMoreText: "联系 FT PCB & FT HU TECH 协同工程联盟",
+      websiteUrl: "#apply-partnership",
+      websiteDisplay: "FT HU TECH Engineering",
       benefitsTitle: "Why This Partnership Benefits Your Hardware Projects",
       benefitsDescription:
         "Traditional hardware procurement separates the design team from the fabrication floor, leading to repeated revision loops, unexpected fabrication delays, and yield issues. Our unified model resolves this at every phase",
       highlights: [
         {
           title: "无缝工程协同协议",
-          desc: "BSY Tech 原生设计文件与 FT PCB Genesis2000 CAM 核心直接打通，杜绝二次转译误差。",
+          desc: "FT HU TECH 原生设计文件与 FT PCB Genesis2000 CAM 核心直接打通，杜绝二次转译误差。",
           tag: "零工程提问",
         },
         {
@@ -378,7 +378,7 @@ export const PARTNERSHIP_TRANSLATIONS: Record<string, PartnershipDictionary> = {
           phase: "第二阶段：DFM 可制造性校验",
           title: "自动化前置 DFM 审查",
           traditional: "设计完成后独立交付，工程审核发现数十项间距与焊环问题，延误多日。",
-          unified: "实体工厂制程规则直接预置入 BSY Tech 规则引擎，前置通过率100%。",
+          unified: "实体工厂制程规则直接预置入 FT HU TECH 规则引擎，前置通过率100%。",
           impact: "即时通过审核",
         },
         {

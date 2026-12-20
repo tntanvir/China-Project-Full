@@ -3,13 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ChangeEvent, useEffect, useState, useRef } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowRight,
+  Award,
   Calculator,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Cpu,
   FileArchive,
@@ -19,139 +21,30 @@ import {
   PanelTop,
   ScanLine,
   ShieldCheck,
-  Sparkles,
-  Truck,
   UploadCloud,
   Zap,
-  ChevronRight,
-  Microscope,
-  Award,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Autoplay, EffectFade, Navigation, Pagination } from "swiper/modules";
+import { Autoplay, EffectFade } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperType } from "swiper";
 import { GerberService } from "@/services/gerber.service";
-import { PricingService } from "@/services/pricing.service";
-import { useDictionary } from "@/components/providers/language-provider";
+import { HeroService } from "@/services/hero.service";
 import {
-  calculateHeroQuotePrice,
-  DEFAULT_QUOTE_PRICING_CONFIG,
-  type QuotePricingConfig,
-} from "@/lib/quote-pricing";
+  calculateHeroPriceFromConfig,
+  DEFAULT_HERO_SECTION_CONFIG,
+  resolveHeroImageUrl,
+  type HeroSectionConfig,
+} from "@/lib/hero-config";
 
-// High-resolution showcase slides
-const sliderImages = [
-  {
-    id: "hdi",
-    label: "Multilayer PCB",
-    src: "/images/generated/pcb1.png",
-    alt: "Precision Multilayer PCB Manufacturing",
-    badge: "1-32 Layers • Rigid FR4",
-    title: "High-Precision Multilayer PCB Prototyping",
-    desc: "Laser microvias, blind & buried vias, controlled impedance (±5%), and IPC Class 2/3 manufacturing standards.",
-    specs: ["Min Trace: 3/3 mil", "Min Hole: 0.15mm", "ENIG Gold / Lead-Free"],
-  },
-  {
-    id: "metal-core",
-    label: "Aluminum & Metal Core",
-    src: "/images/generated/aluminum_pcb.png",
-    alt: "High Thermal Aluminum Metal Core Bare PCB",
-    badge: "Metal Core • High Heat",
-    title: "Aluminum & Metal Core Heat-Dissipation Bare PCBs",
-    desc: "Single and double-sided aluminum & copper base insulated metal substrates engineered for high-power LED and power electronics.",
-    specs: ["1-4W/m-K Thermal Cond", "Aluminum / Copper Base", "1-4 Bare Layers"],
-  },
-  {
-    id: "flex",
-    label: "Flex & Rigid-Flex",
-    src: "/images/generated/rigid_flex_pcb.png",
-    alt: "Dynamic Flex & Rigid-Flex PCBs",
-    badge: "Polyimide • Ultra-Thin",
-    title: "Dynamic Flex & Rigid-Flex Circuits",
-    desc: "High bend-radius polyimide circuits engineered for compact IoT wearables, automotive, and medical robotics.",
-    specs: ["1-8 Flex Layers", "Polyimide PI", "Dynamic Bending"],
-  },
-  {
-    id: "rogers",
-    label: "Rogers & Aluminum",
-    src: "/images/generated/high_freq_pcb.png",
-    alt: "High Frequency & Aluminum Metal Core Boards",
-    badge: "RF Microwave • Metal Core",
-    title: "High-Frequency RF & Aluminum Boards",
-    desc: "Rogers 4350B/4003C low dielectric loss materials and thermal-dissipating aluminum core for power modules.",
-    specs: ["Rogers 4350B / 4003C", "Thermal: 2.0 W/mK", "Controlled Dk"],
-  },
-];
-
-const quoteServices = [
-  {
-    id: "pcb-proto",
-    name: "Standard PCB",
-    icon: Cpu,
-    tag: "From $5.00",
-    badge: "Special",
-    desc: "1-32 layers FR-4 prototyping & batch production",
-  },
-  {
-    id: "pcb-assembly",
-    name: "PCB Assembly",
-    icon: PanelTop,
-    tag: "Turnkey SMT",
-    badge: "Fast SMT",
-    desc: "Component sourcing, SMT placement & testing",
-  },
-  {
-    id: "flex-pcb",
-    name: "Rigid-Flex",
-    icon: Layers3,
-    tag: "Polyimide",
-    badge: "Ultra-thin",
-    desc: "Flexible circuits with stiffeners for compact devices",
-  },
-  {
-    id: "smt-stencil",
-    name: "SMD Stencil",
-    icon: ScanLine,
-    tag: "From $8.00",
-    badge: "Laser Cut",
-    desc: "Electropolished stainless steel SMD stencils",
-  },
-];
-
-const standardColors = [
-  { name: "Green", class: "bg-emerald-600", border: "border-emerald-600", label: "Classic Green" },
-  { name: "Black", class: "bg-neutral-900", border: "border-neutral-900", label: "Matte Black" },
-  { name: "Blue", class: "bg-blue-600", border: "border-blue-600", label: "Sapphire Blue" },
-  { name: "Red", class: "bg-red-600", border: "border-red-600", label: "Signal Red" },
-  { name: "White", class: "bg-white", border: "border-gray-300", label: "Signal White" },
-  { name: "Yellow", class: "bg-amber-400", border: "border-amber-400", label: "Amber Yellow" },
-];
-
-const layerOptions = [
-  { value: "1", label: "1L", tag: "Single" },
-  { value: "2", label: "2L", tag: "Popular" },
-  { value: "4", label: "4L", tag: "Multilayer" },
-  { value: "6", label: "6L", tag: "High-Density" },
-  { value: "8+", label: "8L+", tag: "Advanced" },
-];
-
-const quantityOptions = ["5", "10", "20", "50", "100", "200"];
-const thicknessOptions = ["0.8", "1.0", "1.2", "1.6", "2.0"];
-const dimensionPresets = [
-  { label: "100 × 100 mm", length: "100", width: "100" },
-  { label: "50 × 50 mm", length: "50", width: "50" },
-  { label: "80 × 80 mm", length: "80", width: "80" },
-];
-
-const surfaceFinishOptions = [
-  { id: "HASL", label: "HASL (Lead-Free)", desc: "Standard RoHS finish" },
-  { id: "ENIG", label: "ENIG (Immersion Gold)", desc: "Flat surface for fine BGA" },
-  { id: "HASL-LEAD", label: "HASL with Lead", desc: "Economy tin-lead" },
-];
+const SERVICE_ICONS: Record<string, typeof Cpu> = {
+  "pcb-proto": Cpu,
+  "pcb-assembly": PanelTop,
+  "flex-pcb": Layers3,
+  "smt-stencil": ScanLine,
+};
 
 const allowedUploadExtensions = [".zip", ".rar", ".7z", ".csv", ".xlsx", ".xls", ".txt", ".pdf"];
-const maxUploadSize = 50 * 1024 * 1024;
 
 const formatFileSize = (size: number) => {
   if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
@@ -163,79 +56,140 @@ const getExtension = (fileName: string) => {
   return dotIndex >= 0 ? fileName.slice(dotIndex).toLowerCase() : "";
 };
 
+const isLightHex = (hex: string) => {
+  const normalized = hex.replace("#", "");
+  if (normalized.length !== 6) return false;
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 200;
+};
+
 export default function NavbarSlider() {
   const router = useRouter();
-  const dictionary = useDictionary();
-  const heroCopy = dictionary.sections.hero;
-  const calcCopy = dictionary.heroSlider;
+  const [heroConfig, setHeroConfig] = useState<HeroSectionConfig>(DEFAULT_HERO_SECTION_CONFIG);
+  const [activeServiceId, setActiveServiceId] = useState<string>("pcb-proto");
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
-  const [activeServiceIndex, setActiveServiceIndex] = useState(0);
+  const [dimensions, setDimensions] = useState({
+    length: DEFAULT_HERO_SECTION_CONFIG.calculator.defaultLength,
+    width: DEFAULT_HERO_SECTION_CONFIG.calculator.defaultWidth,
+  });
+  const [unit, setUnit] = useState<"mm" | "inch">(DEFAULT_HERO_SECTION_CONFIG.calculator.defaultUnit);
+  const [selectedLayer, setSelectedLayer] = useState(DEFAULT_HERO_SECTION_CONFIG.calculator.defaultLayer);
+  const [selectedQty, setSelectedQty] = useState(DEFAULT_HERO_SECTION_CONFIG.calculator.defaultQty);
+  const [selectedThickness, setSelectedThickness] = useState(
+    DEFAULT_HERO_SECTION_CONFIG.calculator.defaultThickness
+  );
+  const [selectedColor, setSelectedColor] = useState(DEFAULT_HERO_SECTION_CONFIG.calculator.defaultColor);
+  const [surfaceFinish, setSurfaceFinish] = useState(DEFAULT_HERO_SECTION_CONFIG.calculator.defaultFinish);
+  const [contactInfo, setContactInfo] = useState({ email: "", phone: "" });
+
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [confirmedOrder, setConfirmedOrder] = useState<{ id: string; amount: number } | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<{ fileName: string; fileSize: number }[]>([]);
   const [uploadError, setUploadError] = useState("");
-  const [contactInfo, setContactInfo] = useState({ email: "", phone: "" });
-
-  // Interactive PCB parameters (PCBWay / JLCPCB Style)
-  const [dimensions, setDimensions] = useState({ length: "100", width: "100" });
-  const [unit, setUnit] = useState<"mm" | "inch">("mm");
-  const [selectedLayer, setSelectedLayer] = useState("2");
-  const [selectedQty, setSelectedQty] = useState("5");
-  const [selectedThickness, setSelectedThickness] = useState("1.6");
-  const [selectedColor, setSelectedColor] = useState("Green");
-  const [surfaceFinish, setSurfaceFinish] = useState("HASL");
-  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [pricingConfig, setPricingConfig] = useState<QuotePricingConfig>(DEFAULT_QUOTE_PRICING_CONFIG);
 
   const swiperRef = useRef<SwiperType | null>(null);
 
   useEffect(() => {
     let active = true;
-    PricingService.getPublicPricingConfig().then((cfg) => {
-      if (active) setPricingConfig(cfg);
+    HeroService.getPublicHeroConfig().then((cfg) => {
+      if (!active) return;
+      setHeroConfig(cfg);
+      setDimensions({
+        length: cfg.calculator.defaultLength,
+        width: cfg.calculator.defaultWidth,
+      });
+      setUnit(cfg.calculator.defaultUnit);
+      setSelectedLayer(cfg.calculator.defaultLayer);
+      setSelectedQty(cfg.calculator.defaultQty);
+      setSelectedThickness(cfg.calculator.defaultThickness);
+      setSelectedColor(cfg.calculator.defaultColor);
+      setSurfaceFinish(cfg.calculator.defaultFinish);
+      const firstEnabled = cfg.services.find((s) => s.enabled);
+      if (firstEnabled) setActiveServiceId(firstEnabled.id);
     });
     return () => {
       active = false;
     };
   }, []);
 
-  const activeService = quoteServices[activeServiceIndex];
+  const enabledServices = useMemo(
+    () => heroConfig.services.filter((s) => s.enabled),
+    [heroConfig.services]
+  );
 
-  const getServiceTag = (id: string, fallback: string) => {
-    if (id === "pcb-proto") {
-      const base = pricingConfig.promoEnabled ? pricingConfig.promoPrice : pricingConfig.layerPrices.layer2;
-      return `From $${base.toFixed(2)}`;
+  const activeService = useMemo(
+    () =>
+      enabledServices.find((s) => s.id === activeServiceId) ||
+      enabledServices[0] ||
+      heroConfig.services[0],
+    [enabledServices, activeServiceId, heroConfig.services]
+  );
+
+  const slides = heroConfig.slides;
+  const safeSlideIndex = activeSlideIndex < slides.length ? activeSlideIndex : 0;
+  const calc = heroConfig.calculator;
+
+  const estimatedPrice = useMemo(
+    () =>
+      calculateHeroPriceFromConfig(
+        {
+          serviceId: activeService.id,
+          length: Number(dimensions.length) || 100,
+          width: Number(dimensions.width) || 100,
+          unit,
+          layerValue: selectedLayer,
+          qty: Number(selectedQty) || 5,
+          thickness: Number(selectedThickness) || 1.6,
+          surfaceFinishId: surfaceFinish,
+        },
+        heroConfig
+      ),
+    [
+      activeService.id,
+      dimensions.length,
+      dimensions.width,
+      unit,
+      selectedLayer,
+      selectedQty,
+      selectedThickness,
+      surfaceFinish,
+      heroConfig,
+    ]
+  );
+
+  const handleSlideJump = (idx: number) => {
+    setActiveSlideIndex(idx);
+    if (!swiperRef.current) return;
+    if (slides.length > 1) {
+      swiperRef.current.slideToLoop(idx);
+    } else {
+      swiperRef.current.slideTo(idx);
     }
-    if (id === "pcb-assembly") return pricingConfig.pcbAssemblyTag;
-    if (id === "flex-pcb") return pricingConfig.rigidFlexTag;
-    if (id === "smt-stencil") return `From $${pricingConfig.smdStencilPrice.toFixed(2)}`;
-    return fallback;
   };
 
-  // Real-time instant price calculation driven by Admin Pricing Config
-  const estimatedPrice = calculateHeroQuotePrice(
-    {
-      serviceId: activeService.id,
-      length: Number(dimensions.length) || 100,
-      width: Number(dimensions.width) || 100,
-      unit,
-      layers: Number(selectedLayer.replace("+", "")) || 2,
-      qty: Number(selectedQty) || 5,
-      thickness: Number(selectedThickness) || 1.6,
-      surfaceFinish,
-    },
-    pricingConfig
-  );
+  const handlePrevSlide = () => {
+    const nextIdx = (safeSlideIndex - 1 + slides.length) % slides.length;
+    handleSlideJump(nextIdx);
+  };
+
+  const handleNextSlide = () => {
+    const nextIdx = (safeSlideIndex + 1) % slides.length;
+    handleSlideJump(nextIdx);
+  };
 
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
-
     if (!files.length) return;
 
-    const invalidFile = files.find((file) => !allowedUploadExtensions.includes(getExtension(file.name)));
+    const invalidFile = files.find(
+      (file) => !allowedUploadExtensions.includes(getExtension(file.name))
+    );
     if (invalidFile) {
       const message = `${invalidFile.name} is not supported. Please upload ZIP, RAR, 7Z, CSV, XLSX, XLS, TXT or PDF.`;
       setUploadError(message);
@@ -243,15 +197,15 @@ export default function NavbarSlider() {
       return;
     }
 
-    const oversizedFile = files.find((file) => file.size > maxUploadSize);
+    const maxBytes = (calc.maxFileSizeMb || 50) * 1024 * 1024;
+    const oversizedFile = files.find((file) => file.size > maxBytes);
     if (oversizedFile) {
-      const message = `${oversizedFile.name} exceeds 50MB limit.`;
+      const message = `${oversizedFile.name} exceeds ${calc.maxFileSizeMb}MB limit.`;
       setUploadError(message);
       toast.error(message);
       return;
     }
 
-    // Immediately stage files so the user sees their file is attached!
     setStagedFiles(files);
     setUploadedFiles(files.map((file) => ({ fileName: file.name, fileSize: file.size })));
     setUploadError("");
@@ -260,13 +214,10 @@ export default function NavbarSlider() {
     const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
 
     if (!hasValidEmail) {
-      toast.success(
-        `✓ ${files[0].name} attached! Click "${calcCopy?.calculateBtn || "Quote Now"}" to quote and submit to CAM team.`
-      );
+      toast.success(`✓ ${files[0].name} attached! Click "${calc.quoteBtnLabel}" to continue.`);
       return;
     }
 
-    // If email is already entered, upload to server immediately
     try {
       setIsUploading(true);
       const result = await GerberService.uploadPublicInquiry(files, {
@@ -286,13 +237,19 @@ export default function NavbarSlider() {
       });
 
       if (result.files?.length) {
-        setUploadedFiles(result.files.map((file) => ({ fileName: file.fileName, fileSize: file.fileSize })));
+        setUploadedFiles(
+          result.files.map((file) => ({ fileName: file.fileName, fileSize: file.fileSize }))
+        );
       }
       if (result.order?.id) {
         setConfirmedOrder({ id: result.order.id, amount: estimatedPrice });
-        toast.success(`Design files verified! Order #${result.order.id.slice(0, 8).toUpperCase()} received ($${estimatedPrice.toFixed(2)}). CAM review underway.`);
+        toast.success(
+          `Design files verified! Order #${result.order.id.slice(0, 8).toUpperCase()} received ($${estimatedPrice.toFixed(2)}). CAM review underway.`
+        );
       } else {
-        toast.success(`Files verified! Inquiry #${result.inquiry.id.slice(0, 8).toUpperCase()} created. CAM engineering review underway.`);
+        toast.success(
+          `Files verified! Inquiry #${result.inquiry.id.slice(0, 8).toUpperCase()} created. CAM engineering review underway.`
+        );
       }
     } catch (error) {
       console.warn("Background upload error:", error);
@@ -306,7 +263,6 @@ export default function NavbarSlider() {
     const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail);
     const email = hasValidEmail ? rawEmail : "customer@feitianpcb.com";
 
-    // If files are staged in hero, upload them to CAM queue first
     if (stagedFiles.length > 0) {
       try {
         setIsSubmittingOrder(true);
@@ -342,7 +298,7 @@ export default function NavbarSlider() {
           email: rawEmail,
           phone: contactInfo.phone.trim(),
         });
-        toast.success(`Files verified! Loading full online quote configurator...`);
+        toast.success("Files verified! Loading full online quote configurator...");
         router.push(`/pcb-quote?${params.toString()}`);
         return;
       } catch (err) {
@@ -352,7 +308,6 @@ export default function NavbarSlider() {
       }
     }
 
-    // Direct navigation with quote params to the PCBWay-style configurator
     const params = new URLSearchParams({
       boardType: activeService.name,
       layers: String(selectedLayer),
@@ -366,186 +321,302 @@ export default function NavbarSlider() {
       email: rawEmail,
       phone: contactInfo.phone.trim(),
     });
-    toast.success(`Opening full PCB online quote configurator...`);
+    toast.success("Opening full PCB online quote configurator...");
     router.push(`/pcb-quote?${params.toString()}`);
   };
 
   const uploadSummary = uploadedFiles.length
     ? uploadedFiles.length === 1
       ? `${uploadedFiles[0].fileName} (${formatFileSize(uploadedFiles[0].fileSize)})`
-      : `${uploadedFiles.length} files attached & verified`
-    : "Drop Gerber RS-274X (.zip, .rar) or BOM here";
+      : `${uploadedFiles.length} files attached`
+    : calc.gerberEmptyText;
 
   return (
-    <section className="relative overflow-hidden bg-white pt-3 pb-8 sm:pt-5 sm:pb-14 border-b border-gray-100 dark:bg-slate-950 dark:border-slate-800">
-      
-      {/* Precision Engineering Grid Background */}
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:36px_36px] opacity-70 dark:bg-[linear-gradient(to_right,#1e293b_1px,transparent_1px),linear-gradient(to_bottom,#1e293b_1px,transparent_1px)] dark:opacity-30" />
-      
-      {/* Subtle Radial Glows for Premium Depth */}
-      <div className="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-emerald-500/5 dark:bg-emerald-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute top-1/2 right-10 h-80 w-80 rounded-full bg-emerald-400/5 dark:bg-emerald-400/10 blur-3xl" />
-
-      <div className="relative mx-auto w-full max-w-[1380px] px-3 sm:px-6">
-        
-        {/* ========================================================================= */}
-        {/* TOP HERO HEADER & METRICS                                                 */}
-        {/* ========================================================================= */}
-        <div className="mb-4 sm:mb-6 flex flex-col xl:flex-row xl:items-end xl:justify-between gap-3 sm:gap-4 border-b border-gray-200/80 dark:border-slate-800 pb-3.5 sm:pb-5 w-full min-w-0">
-          <div className="flex-1 min-w-0 max-w-4xl">
-            {/* Live Status Pill */}
-            <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50/90 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200 mb-2 sm:mb-2.5 shadow-xs dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-              </span>
-              <span>{heroCopy.eyebrow || "Direct PCB & PCBA Factory"}</span>
-            </div>
-
-            {/* Main Headline */}
-            <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-3xl xl:text-4xl font-black tracking-tight text-gray-900 dark:text-white leading-tight lg:leading-[1.15] text-pretty">
-              {heroCopy.title}
-            </h1>
-
-            {/* Sub-headline */}
-            <p className="mt-1.5 text-xs sm:text-sm text-gray-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-              {heroCopy.description}
-            </p>
-
-            {/* Trust Bullets */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] sm:text-xs font-semibold text-gray-600 dark:text-slate-400">
-              {(calcCopy?.badges || heroCopy.badges || ["1-32 Layers", "100% E-Testing", "IPC Class 2/3"]).map((badge) => (
-                <div key={badge} className="flex items-center gap-1.5 shrink-0">
-                  <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>{badge}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Quick Action Buttons on Desktop / Mobile */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 self-start xl:self-end pt-1 xl:pt-0">
-            <Link
-              href="/pcb-quote"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-extrabold text-white shadow-sm hover:bg-emerald-500 transition active:scale-95 whitespace-nowrap"
-            >
-              <Calculator className="size-3.5 text-white" />
-              <span>{heroCopy.quoteBtn || "Instant PCB Quote"}</span>
-              <ChevronRight className="size-3.5" />
-            </Link>
-            <a
-              href="#capabilities"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-bold text-gray-700 hover:border-emerald-500 hover:text-emerald-700 transition dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-emerald-500 dark:hover:text-emerald-400 whitespace-nowrap"
-            >
-              Factory Specs
-            </a>
-          </div>
+    <section className="relative w-full overflow-hidden border-b border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+      {/* ========================================================================= */}
+      {/* PCBWAY SPLIT-DIAGONAL HERO: GREEN QUOTE BACKDROP + RIGHT IMAGE SLIDER     */}
+      {/* ========================================================================= */}
+      <div className="relative w-full min-h-[440px] lg:min-h-[470px] bg-[#066a2e] overflow-hidden flex flex-col lg:flex-row lg:items-stretch">
+        {/* Right Side Backend Image Slider (Unobstructed, No Dark Scrim) */}
+        <div className="order-2 lg:order-none relative h-[240px] sm:h-[300px] w-full lg:h-auto lg:absolute lg:inset-y-0 lg:right-0 lg:w-[56%] xl:w-[55%] z-0 bg-slate-900">
+          <Swiper
+            key={slides.map((s) => s.id).join("|")}
+            modules={[Autoplay, EffectFade]}
+            loop={slides.length > 1}
+            slidesPerView={1}
+            effect="fade"
+            fadeEffect={{ crossFade: true }}
+            speed={800}
+            onSwiper={(swiper) => {
+              swiperRef.current = swiper;
+            }}
+            onSlideChange={(swiper) => {
+              setActiveSlideIndex(swiper.realIndex);
+            }}
+            autoplay={
+              slides.length > 1
+                ? {
+                    delay: heroConfig.autoplayDelayMs || 5000,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                  }
+                : false
+            }
+            className="h-full w-full"
+          >
+            {slides.map((slide, index) => {
+              const resolvedSrc = resolveHeroImageUrl(slide.imageUrl);
+              const isDynamicUpload =
+                resolvedSrc.includes("/uploads/") || resolvedSrc.startsWith("http://");
+              return (
+                <SwiperSlide key={slide.id || index} className="h-full w-full">
+                  <div className="relative h-full w-full">
+                    <Image
+                      src={resolvedSrc}
+                      alt={slide.title}
+                      fill
+                      priority={index === 0}
+                      unoptimized={isDynamicUpload}
+                      sizes="(max-width: 1024px) 100vw, 56vw"
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </div>
+                </SwiperSlide>
+              );
+            })}
+          </Swiper>
         </div>
 
-        {/* ========================================================================= */}
-        {/* MASTER HERO DUAL PANEL (7 COLS QUOTE ENGINE + 5 COLS SHOWCASE)            */}
-        {/* ========================================================================= */}
-        <div className="grid gap-6 lg:grid-cols-12 items-stretch">
-          
-          {/* ----------------------------------------------------------------------- */}
-          {/* LEFT: Master PCBWay-Style Interactive Quote Console (7 Cols)             */}
-          {/* ----------------------------------------------------------------------- */}
-          <div className="flex flex-col justify-between rounded-2xl border border-gray-200/90 bg-white p-3 sm:p-5 shadow-xl shadow-gray-200/50 lg:col-span-7 dark:border-slate-800 dark:bg-slate-900 dark:shadow-slate-950/50 w-full min-w-0 overflow-hidden">
-            <div>
-              {/* Service Navigation Tabs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 border-b border-gray-100 dark:border-slate-800 pb-3 sm:pb-3.5 w-full min-w-0">
-                {quoteServices.map((service, index) => {
-                  const Icon = service.icon;
-                  const isActive = index === activeServiceIndex;
+        {/* Left Side PCBWay Bright Green Diagonal Accent Ribbon */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none hidden lg:block absolute inset-y-0 left-0 w-[57.5%] xl:w-[56.5%] z-10 bg-[#00a64b]/90"
+          style={{ clipPath: "polygon(92% 0, 100% 0, 88% 100%, 80% 100%)" }}
+        />
 
-                  return (
-                    <button
-                      key={service.name}
-                      type="button"
-                      onClick={() => setActiveServiceIndex(index)}
-                      className={`relative flex flex-col items-center justify-center rounded-xl p-2 sm:p-2.5 text-center transition-all w-full min-w-0 ${
-                        isActive
-                          ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-500/20"
-                          : "bg-gray-50/90 text-gray-700 hover:bg-emerald-50/60 hover:text-emerald-700 border border-gray-200/80 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700/80 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
+        {/* Left Side Deep Emerald Diagonal Polygon + Dot Matrix Overlay */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none hidden lg:block absolute inset-y-0 left-0 w-[56%] xl:w-[55%] z-10 bg-gradient-to-br from-[#05632a] via-[#067532] to-[#045724]"
+          style={{ clipPath: "polygon(0 0, 100% 0, 88% 100%, 0 100%)" }}
+        >
+          <div
+            className="h-full w-full"
+            style={{
+              backgroundImage:
+                "radial-gradient(circle, rgba(255,255,255,0.08) 8px, transparent 9px)",
+              backgroundSize: "36px 36px",
+            }}
+          />
+        </div>
+
+        {/* Minimal Left & Right PCBWay Edge Arrows */}
+        {slides.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={handlePrevSlide}
+              aria-label="Previous hero slide"
+              className="hidden md:flex absolute left-1.5 xl:left-3 top-1/2 -translate-y-1/2 z-30 h-11 w-8 items-center justify-center rounded bg-black/25 text-white/90 hover:bg-[#009944] hover:text-white transition"
+            >
+              <ChevronLeft className="size-6 stroke-[1.75]" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNextSlide}
+              aria-label="Next hero slide"
+              className="hidden md:flex absolute right-1.5 xl:right-3 top-1/2 -translate-y-1/2 z-30 h-11 w-8 items-center justify-center rounded bg-black/25 text-white/90 hover:bg-[#009944] hover:text-white transition"
+            >
+              <ChevronRight className="size-6 stroke-[1.75]" />
+            </button>
+          </>
+        )}
+
+        {/* ======================================================================= */}
+        {/* MAIN 1400px HERO STAGE: LEFT QUOTE BOX OVER EMERALD GEOMETRIC BACKDROP  */}
+        {/* ======================================================================= */}
+        <div className="order-1 lg:order-none relative z-20 mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:px-10 py-5 lg:py-6 flex items-center">
+          {/* --------------------------------------------------------------------- */}
+          {/* LEFT: EXACT PCBWAY DUAL-PANE QUOTE WIDGET (GREEN RAIL + WHITE FORM)   */}
+          {/* --------------------------------------------------------------------- */}
+          <div
+            className="w-full lg:w-[600px] xl:w-[615px] shrink-0 overflow-hidden rounded-[4px] shadow-[0_12px_36px_rgba(0,0,0,0.28)] flex flex-col sm:flex-row bg-white dark:bg-slate-900"
+          >
+            {/* Left Vertical PCBWay Green Rail */}
+            <div className="sm:w-[162px] shrink-0 bg-[#009944] text-white grid grid-cols-2 sm:flex sm:flex-col">
+              {enabledServices.map((service) => {
+                const Icon = SERVICE_ICONS[service.id] || Cpu;
+                const isActive = service.id === activeService.id;
+                return (
+                  <button
+                    key={service.id}
+                    type="button"
+                    onClick={() => setActiveServiceId(service.id)}
+                    className={`relative flex items-center gap-2.5 px-3.5 py-3 sm:py-3.5 text-left transition-colors border-b border-white/15 ${
+                      isActive
+                        ? "bg-white text-[#1f2937] dark:bg-slate-900 dark:text-white font-bold border-l-[4px] border-l-[#f58220]"
+                        : "bg-[#009944] text-white hover:bg-[#00883c] border-l-[4px] border-l-transparent"
+                    }`}
+                  >
+                    <Icon
+                      className={`size-4 shrink-0 ${
+                        isActive ? "text-[#1f2937] dark:text-emerald-400" : "text-white"
                       }`}
-                    >
-                      <div className="flex items-center justify-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-extrabold w-full min-w-0">
-                        <Icon className="size-3.5 shrink-0" />
-                        <span className="truncate">
-                          {index === 0 ? (calcCopy?.tabPcb || service.name) : index === 1 ? (calcCopy?.tabPcba || service.name) : service.name}
-                        </span>
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-bold leading-tight truncate">
+                        {service.name}
                       </div>
-                      <span className={`mt-0.5 text-[9px] sm:text-[10px] font-semibold truncate block w-full text-center ${isActive ? "text-emerald-100" : "text-gray-400 dark:text-slate-400"}`}>
-                        {getServiceTag(service.id, service.tag)}
-                      </span>
-                    </button>
-                  );
-                })}
+                      <div
+                        className={`text-[10px] leading-tight truncate mt-0.5 ${
+                          isActive
+                            ? "text-[#f58220] font-bold"
+                            : "text-emerald-100/90 font-medium"
+                        }`}
+                      >
+                        {service.tag}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* Bottom Rail Subtle Brand Footer */}
+              <div className="hidden sm:flex flex-1 flex-col justify-end p-3.5 bg-[#00863b]/80 text-[10px] text-emerald-50/90 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-white">
+                  <ShieldCheck className="size-3.5 text-emerald-200 shrink-0" />
+                  <span>{calc.dfmValue}</span>
+                </div>
+                <div className="flex items-center gap-1.5 opacity-90">
+                  <Clock className="size-3 shrink-0" />
+                  <span>{calc.buildTimeValue}</span>
+                </div>
               </div>
+            </div>
 
-              {/* Form Controls Container */}
-              <div className="mt-3.5 sm:mt-4 space-y-3 sm:space-y-3.5 w-full min-w-0">
-                
-                {/* 1. Dimensions with Unit Toggle & Quick Presets */}
-                <div className="rounded-xl border border-gray-100 bg-gray-50/50 p-2.5 sm:p-3 space-y-2 dark:border-slate-800 dark:bg-slate-950/40 w-full min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center gap-1.5 min-w-0">
-                      <span className="truncate">{calcCopy?.dimensions || "Board Dimensions"}</span>
-                      <span className="text-[9.5px] sm:text-[10px] font-normal text-gray-400 dark:text-slate-500 shrink-0">(L × W)</span>
-                    </label>
+            {/* Right Soft-White "Instant Quote" Form Panel (Circuit Trace Watermark) */}
+            <div className="relative flex-1 bg-[#f4f6f9] dark:bg-slate-900 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between gap-2.5 min-w-0 text-gray-900 dark:text-white overflow-hidden">
+              {/* Subtle Inline SVG PCB Circuit-Trace Watermark */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 360 180"
+                className="pointer-events-none absolute right-0 top-0 h-44 w-auto opacity-[0.06] text-slate-500"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 20h70l20 20h60l25-25h110" />
+                <path d="M50 55h55l18 18h75l30-30h90" />
+                <path d="M90 95h45l15-15h55l20 20h85" />
+                <path d="M120 130h65l18-18h50l25 25h62" />
+                <path d="M170 20v45l25 25v55" />
+                <path d="M260 15v55l-20 20v60" />
+                <path d="M310 43v42l-18 18v45" />
+                <circle cx="20" cy="20" r="4" />
+                <circle cx="50" cy="55" r="4" />
+                <circle cx="90" cy="95" r="4" />
+                <circle cx="120" cy="130" r="4" />
+                <circle cx="305" cy="15" r="4" />
+                <circle cx="318" cy="43" r="4" />
+                <circle cx="310" cy="100" r="4" />
+                <circle cx="340" cy="137" r="4" />
+                <rect x="198" y="62" width="24" height="24" rx="2" />
+                <path d="M204 62v-6M210 62v-6M216 62v-6M204 92v-6M210 92v-6M216 92v-6" />
+                <circle cx="195" cy="145" r="5" />
+                <circle cx="240" cy="150" r="4" />
+              </svg>
 
-                    {/* mm / inch toggle */}
-                    <div className="flex items-center rounded-lg border border-gray-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-800 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setUnit("mm")}
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-black transition ${
-                          unit === "mm" ? "bg-emerald-600 text-white shadow-xs" : "text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-white"
-                        }`}
-                      >
-                        MM
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setUnit("inch")}
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-black transition ${
-                          unit === "inch" ? "bg-emerald-600 text-white shadow-xs" : "text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-white"
-                        }`}
-                      >
-                        INCH
-                      </button>
+              <div className="relative z-10 space-y-2.5">
+                {/* Title & Live Price Row */}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-[20px] font-bold tracking-tight text-[#009944] dark:text-emerald-400 leading-tight">
+                      {calc.widgetTitle}
+                    </h2>
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-snug">
+                      {activeService.desc}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-[10px] font-semibold text-gray-500 dark:text-slate-400 leading-none">
+                      {calc.estPriceLabel}
+                    </div>
+                    <div className="text-xl font-black text-[#f58220] leading-tight">
+                      ${estimatedPrice.toFixed(2)}
                     </div>
                   </div>
+                </div>
 
-                  <div className="space-y-1.5 w-full min-w-0">
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 w-full min-w-0">
-                      <div className="relative min-w-0 w-full">
-                        <input
-                          type="number"
-                          value={dimensions.length}
-                          onChange={(e) => setDimensions({ ...dimensions, length: e.target.value })}
-                          className="h-8.5 sm:h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 pr-7 text-xs font-bold text-gray-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                          placeholder="Length"
-                        />
-                        <span className="absolute right-2 top-2 text-[10px] font-bold text-gray-400 dark:text-slate-500 pointer-events-none">{unit}</span>
-                      </div>
-                      <span className="text-gray-400 dark:text-slate-600 font-black text-xs shrink-0 text-center px-0.5">×</span>
-                      <div className="relative min-w-0 w-full">
-                        <input
-                          type="number"
-                          value={dimensions.width}
-                          onChange={(e) => setDimensions({ ...dimensions, width: e.target.value })}
-                          className="h-8.5 sm:h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2.5 pr-7 text-xs font-bold text-gray-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                          placeholder="Width"
-                        />
-                        <span className="absolute right-2 top-2 text-[10px] font-bold text-gray-400 dark:text-slate-500 pointer-events-none">{unit}</span>
+                {/* ROW 1: Dimensions + Quantity (Exact PCBWay 2-Col Style) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {/* Dimensions */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11.5px] font-semibold text-gray-800 dark:text-slate-200">
+                        {calc.dimensionsLabel}{" "}
+                        <span className="text-[10px] font-normal text-gray-400">
+                          {calc.dimensionsSubLabel}
+                        </span>
+                      </label>
+                      <div className="inline-flex rounded border border-gray-300 dark:border-slate-700 overflow-hidden text-[9.5px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setUnit("mm")}
+                          className={`px-1.5 py-0.5 ${
+                            unit === "mm"
+                              ? "bg-[#009944] text-white"
+                              : "bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300"
+                          }`}
+                        >
+                          MM
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUnit("inch")}
+                          className={`px-1.5 py-0.5 ${
+                            unit === "inch"
+                              ? "bg-[#009944] text-white"
+                              : "bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-slate-300"
+                          }`}
+                        >
+                          IN
+                        </button>
                       </div>
                     </div>
 
-                    {/* Presets Row */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className="text-[10px] font-semibold text-gray-400 dark:text-slate-500 shrink-0">Presets:</span>
-                      {dimensionPresets.map((preset) => (
+                    <div className="flex h-8 w-full items-center overflow-hidden rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus-within:border-[#009944]">
+                      <input
+                        type="number"
+                        value={dimensions.length}
+                        onChange={(e) =>
+                          setDimensions({ ...dimensions, length: e.target.value })
+                        }
+                        placeholder={calc.lengthPlaceholder}
+                        className="h-full w-full min-w-0 bg-transparent px-2 text-xs text-gray-900 dark:text-white outline-none"
+                      />
+                      <span className="flex h-full items-center border-x border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 px-2 text-xs text-gray-500">
+                        x
+                      </span>
+                      <input
+                        type="number"
+                        value={dimensions.width}
+                        onChange={(e) =>
+                          setDimensions({ ...dimensions, width: e.target.value })
+                        }
+                        placeholder={calc.widthPlaceholder}
+                        className="h-full w-full min-w-0 bg-transparent px-2 text-xs text-gray-900 dark:text-white outline-none"
+                      />
+                      <span className="flex h-full items-center border-l border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 px-1.5 text-[10.5px] text-gray-500">
+                        {unit}
+                      </span>
+                    </div>
+
+                    {/* Mini Presets */}
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <span className="text-[9.5px] text-gray-400">{calc.presetsLabel}</span>
+                      {calc.presets.map((preset) => (
                         <button
                           key={preset.label}
                           type="button"
@@ -553,208 +624,187 @@ export default function NavbarSlider() {
                             setUnit("mm");
                             setDimensions({ length: preset.length, width: preset.width });
                           }}
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold transition whitespace-nowrap ${
-                            unit === "mm" && dimensions.length === preset.length && dimensions.width === preset.width
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600 font-extrabold shadow-xs"
-                              : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600"
+                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-medium border transition ${
+                            unit === "mm" &&
+                            dimensions.length === preset.length &&
+                            dimensions.width === preset.width
+                              ? "border-[#009944] bg-emerald-50 text-[#009944] dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400 hover:border-gray-300"
                           }`}
                         >
-                          {preset.length}×{preset.width}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. Layer Count & Quantity Grid */}
-                <div className="grid gap-3 sm:grid-cols-2 w-full min-w-0">
-                  {/* Layer Count */}
-                  <div className="space-y-1 w-full min-w-0">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center justify-between">
-                      <span>{calcCopy?.layers || "Layer Count"}</span>
-                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-extrabold">{selectedLayer} Layers</span>
-                    </label>
-                    <div className="grid grid-cols-5 gap-1 w-full min-w-0">
-                      {layerOptions.map((layer) => (
-                        <button
-                          key={layer.value}
-                          type="button"
-                          onClick={() => setSelectedLayer(layer.value)}
-                          className={`h-8 sm:h-9 w-full min-w-0 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition-all flex items-center justify-center px-0.5 select-none ${
-                            selectedLayer === layer.value
-                              ? "bg-emerald-600 text-white shadow-xs ring-1 ring-emerald-500 font-black"
-                              : "border border-gray-200 bg-gray-50/80 text-gray-700 hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                        >
-                          <span>{layer.label}</span>
+                          {preset.label}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Quantity */}
-                  <div className="space-y-1 w-full min-w-0">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center justify-between">
-                      <span>{calcCopy?.quantity || "Quantity (pcs)"}</span>
-                      <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-extrabold">{selectedQty} pcs</span>
-                    </label>
-                    <div className="grid grid-cols-6 gap-1 w-full min-w-0">
-                      {quantityOptions.map((qty) => (
-                        <button
-                          key={qty}
-                          type="button"
-                          onClick={() => setSelectedQty(qty)}
-                          className={`h-8 sm:h-9 w-full min-w-0 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition-all flex items-center justify-center px-0.5 select-none ${
-                            selectedQty === qty
-                              ? "bg-emerald-600 text-white shadow-xs ring-1 ring-emerald-500 font-black"
-                              : "border border-gray-200 bg-gray-50/80 text-gray-700 hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                        >
-                          <span>{qty}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Board Thickness & Solder Mask Color */}
-                <div className="grid gap-3 sm:grid-cols-2 pt-1 border-t border-gray-100 dark:border-slate-800 w-full min-w-0">
-                  {/* Thickness */}
-                  <div className="space-y-1 w-full min-w-0">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center justify-between">
-                      <span>Thickness (mm)</span>
-                      <span className="text-[10px] text-gray-500 dark:text-slate-400 font-semibold">{selectedThickness} mm</span>
-                    </label>
-                    <div className="grid grid-cols-5 gap-1 w-full min-w-0">
-                      {thicknessOptions.map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setSelectedThickness(t)}
-                          className={`h-8 sm:h-9 w-full min-w-0 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition-all flex items-center justify-center px-0.5 select-none ${
-                            selectedThickness === t
-                              ? "bg-emerald-600 text-white shadow-xs ring-1 ring-emerald-500 font-black"
-                              : "border border-gray-200 bg-gray-50/80 text-gray-700 hover:border-emerald-400 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          }`}
-                        >
-                          <span>{t}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Solder Mask Visual Color Palette */}
-                  <div className="space-y-1 w-full min-w-0">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center justify-between">
-                      <span>Solder Mask Color</span>
-                      <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400">{selectedColor}</span>
-                    </label>
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-1">
-                      {standardColors.map((color) => {
-                        const isSelected = selectedColor === color.name;
-                        return (
-                          <button
-                            key={color.name}
-                            type="button"
-                            onClick={() => setSelectedColor(color.name)}
-                            title={color.label}
-                            className={`size-6 sm:size-7 rounded-full transition-transform ${color.class} ${color.border} flex items-center justify-center shadow-xs shrink-0 ${
-                              isSelected ? "ring-2 ring-emerald-600 ring-offset-2 scale-110" : "opacity-85 hover:opacity-100 hover:scale-105"
-                            }`}
-                          >
-                            {isSelected && (
-                              <Check className={`size-3 sm:size-3.5 ${color.name === "White" ? "text-gray-900" : "text-white"}`} />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Surface Finish Selection (Responsive 1-col on mobile, 3-cols on desktop) */}
-                <div className="space-y-1 pt-1 border-t border-gray-100 dark:border-slate-800">
-                  <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center justify-between">
-                    <span>{calcCopy?.surfaceFinish || "Surface Finish"}</span>
-                    <span className="text-[10px] text-gray-400 dark:text-slate-500">IPC-4552 Compliant</span>
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                    {surfaceFinishOptions.map((finish) => (
-                      <button
-                        key={finish.id}
-                        type="button"
-                        onClick={() => setSurfaceFinish(finish.id)}
-                        className={`rounded-lg p-2 text-left transition-all ${
-                          surfaceFinish === finish.id
-                            ? "border border-emerald-600 bg-emerald-50/70 text-emerald-900 shadow-xs dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600"
-                            : "border border-gray-200 bg-gray-50/70 text-gray-700 hover:border-gray-300 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:border-slate-600"
-                        }`}
-                      >
-                        <div className="text-xs font-bold leading-tight">{finish.label}</div>
-                        <div className="text-[10px] text-gray-400 dark:text-slate-500 mt-0.5 line-clamp-1">{finish.desc}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 5. Contact Inputs */}
-                <div className="grid gap-2 sm:grid-cols-2 pt-1 border-t border-gray-100 dark:border-slate-800">
+                  {/* Quantity Dropdown */}
                   <div className="space-y-1">
-                    <label className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center gap-1">
-                      <span>Work Email *</span>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">(Instant quote)</span>
+                    <label className="block text-[11.5px] font-semibold text-gray-800 dark:text-slate-200">
+                      {calc.quantityLabel}
                     </label>
-                    <input
-                      type="email"
-                      value={contactInfo.email}
-                      onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
-                      placeholder="engineer@company.com"
-                      className="h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-gray-700 dark:text-slate-300 flex items-center gap-1">
-                      <span>Phone Number</span>
-                      <span className="text-[10px] text-gray-400 dark:text-slate-500">(Urgent CAM inquiry)</span>
-                    </label>
-                    <input
-                      type="tel"
-                      value={contactInfo.phone}
-                      onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
-                      placeholder="+1 (555) 019-2834"
-                      className="h-9 w-full rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                    />
+                    <select
+                      value={selectedQty}
+                      onChange={(e) => setSelectedQty(e.target.value)}
+                      className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                    >
+                      {calc.quantityOptions.map((qty) => (
+                        <option key={qty} value={qty}>
+                          {qty} {calc.qtyUnitLabel}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Solder Mask Inline Color Swatches right below Quantity to keep box ultra-compact */}
+                    <div className="flex items-center justify-between gap-1.5 pt-1">
+                      <span className="text-[10px] font-semibold text-gray-600 dark:text-slate-400 shrink-0">
+                        {calc.colorLabel}:
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {calc.colorOptions.map((color) => {
+                          const isSelected = selectedColor === color.name;
+                          const lightSwatch = isLightHex(color.hex);
+                          return (
+                            <button
+                              key={color.name}
+                              type="button"
+                              onClick={() => setSelectedColor(color.name)}
+                              title={color.label}
+                              style={{ backgroundColor: color.hex }}
+                              className={`size-4 rounded-full border flex items-center justify-center transition ${
+                                lightSwatch ? "border-gray-400" : "border-black/20"
+                              } ${
+                                isSelected
+                                  ? "ring-2 ring-[#009944] ring-offset-1 scale-110"
+                                  : "opacity-85 hover:opacity-100"
+                              }`}
+                            >
+                              {isSelected && (
+                                <Check
+                                  className={`size-2.5 ${
+                                    lightSwatch ? "text-gray-900" : "text-white"
+                                  }`}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                {/* 6. Gerber / BOM Upload Dropzone */}
+                {/* ROW 2: Layers + Thickness + Surface Finish (Clean PCBWay Select Row) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-gray-800 dark:text-slate-200">
+                      {calc.layersLabel}
+                    </label>
+                    <select
+                      value={selectedLayer}
+                      onChange={(e) => setSelectedLayer(e.target.value)}
+                      className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                    >
+                      {calc.layerOptions.map((layer) => (
+                        <option key={layer.value} value={layer.value}>
+                          {layer.value} {calc.layerUnitLabel} ({layer.label})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-gray-800 dark:text-slate-200">
+                      {calc.thicknessLabel}
+                    </label>
+                    <select
+                      value={selectedThickness}
+                      onChange={(e) => setSelectedThickness(e.target.value)}
+                      className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                    >
+                      {calc.thicknessOptions.map((t) => (
+                        <option key={t} value={t}>
+                          {t} {calc.thicknessUnitLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      className="block text-[11px] font-semibold text-gray-800 dark:text-slate-200 truncate"
+                      title={calc.finishComplianceLabel}
+                    >
+                      {calc.finishLabel}
+                    </label>
+                    <select
+                      value={surfaceFinish}
+                      onChange={(e) => setSurfaceFinish(e.target.value)}
+                      className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                    >
+                      {calc.finishOptions.map((fin) => (
+                        <option key={fin.id} value={fin.id}>
+                          {fin.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* ROW 3: Work Email & Phone Number (Compact 2-Col) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="email"
+                    value={contactInfo.email}
+                    onChange={(e) =>
+                      setContactInfo({ ...contactInfo, email: e.target.value })
+                    }
+                    placeholder={`${calc.emailLabel} ${calc.emailPlaceholder}`}
+                    aria-label={calc.emailLabel}
+                    className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                  />
+                  <input
+                    type="tel"
+                    value={contactInfo.phone}
+                    onChange={(e) =>
+                      setContactInfo({ ...contactInfo, phone: e.target.value })
+                    }
+                    placeholder={`${calc.phoneLabel} ${calc.phonePlaceholder}`}
+                    aria-label={calc.phoneLabel}
+                    className="h-8 w-full rounded-[3px] border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 text-xs text-gray-900 dark:text-white outline-none focus:border-[#009944]"
+                  />
+                </div>
+
+                {/* ROW 4: Slim Gerber Upload Bar */}
                 <label
-                  className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-2.5 text-center transition-all ${
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-[3px] border border-dashed px-2.5 py-1.5 transition ${
                     uploadError
-                      ? "border-red-300 bg-red-50/80 hover:border-red-400"
+                      ? "border-red-400 bg-red-50/70"
                       : uploadedFiles.length
-                        ? "border-emerald-500 bg-emerald-50/80"
-                        : "border-emerald-300/80 bg-emerald-50/30 hover:border-emerald-500 hover:bg-emerald-50/60"
+                        ? "border-[#009944] bg-emerald-50/70 dark:bg-emerald-950/40"
+                        : "border-emerald-400/80 bg-emerald-50/40 hover:border-[#009944] dark:bg-emerald-950/20"
                   } ${isUploading ? "pointer-events-none opacity-80" : ""}`}
                 >
-                  {isUploading ? (
-                    <Loader2 className="size-5 animate-spin text-emerald-600" />
-                  ) : uploadedFiles.length ? (
-                    <CheckCircle2 className="size-5 text-emerald-600" />
-                  ) : uploadError ? (
-                    <AlertCircle className="size-5 text-red-600" />
-                  ) : (
-                    <UploadCloud className="size-5 text-emerald-600" />
-                  )}
-                  <p className="mt-1 text-xs font-extrabold text-gray-900 dark:text-white">
-                    {isUploading ? "Uploading and verifying design files..." : uploadedFiles.length ? "✓ Design Files Attached" : (calcCopy?.uploadGerber || "Drag & Drop Gerber RS-274X (.zip, .rar) or BOM")}
-                  </p>
-                  <p className={`text-[11px] max-w-full truncate ${uploadError ? "text-red-600 font-semibold" : "text-gray-500 dark:text-slate-400"}`}>
-                    {uploadError || (uploadedFiles.length ? uploadSummary : "Max 50MB • All files protected with strict NDA confidentiality")}
-                  </p>
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isUploading ? (
+                      <Loader2 className="size-3.5 animate-spin text-[#009944] shrink-0" />
+                    ) : uploadedFiles.length ? (
+                      <CheckCircle2 className="size-3.5 text-[#009944] shrink-0" />
+                    ) : uploadError ? (
+                      <AlertCircle className="size-3.5 text-red-600 shrink-0" />
+                    ) : (
+                      <UploadCloud className="size-3.5 text-[#009944] shrink-0" />
+                    )}
+                    <span className="text-[11px] font-semibold text-gray-800 dark:text-slate-200 truncate">
+                      {isUploading ? "Uploading..." : calc.gerberTitle}
+                    </span>
+                  </div>
+                  <span className="shrink-0 rounded bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:text-slate-300 max-w-[130px] truncate">
+                    {uploadSummary}
+                  </span>
                   <input
                     type="file"
-                    className="sr-only"
+                    className="hidden"
                     accept=".zip,.rar,.7z,.csv,.xlsx,.xls,.txt,.pdf"
                     multiple
                     disabled={isUploading}
@@ -762,71 +812,50 @@ export default function NavbarSlider() {
                   />
                 </label>
 
-                {uploadedFiles.length ? (
-                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-xs font-bold text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
-                    <div className="flex items-center gap-2 truncate">
-                      <FileArchive className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                {uploadedFiles.length > 0 && (
+                  <div className="flex items-center justify-between rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-900 dark:text-emerald-200">
+                    <span className="flex items-center gap-1.5 truncate">
+                      <FileArchive className="size-3.5 text-[#009944] shrink-0" />
                       <span className="truncate">{uploadSummary}</span>
-                    </div>
+                    </span>
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => {
                         setStagedFiles([]);
                         setUploadedFiles([]);
                         toast.info("Attached file removed.");
                       }}
-                      className="text-[11px] font-extrabold text-red-600 hover:text-red-800 dark:text-red-400 shrink-0 ml-2"
+                      className="text-red-600 hover:underline ml-2 shrink-0"
                     >
                       Remove
                     </button>
                   </div>
-                ) : null}
+                )}
               </div>
-            </div>
 
-            {/* Bottom Real-time Price Estimate & Order Bar */}
-            <div className="mt-3.5 sm:mt-4 border-t border-gray-200/80 dark:border-slate-800 pt-3 sm:pt-3.5 w-full min-w-0">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-gradient-to-r from-emerald-50/80 to-gray-50 border border-emerald-200/80 rounded-xl p-3 sm:p-3.5 dark:from-slate-900 dark:to-slate-950 dark:border-slate-800 w-full min-w-0">
-                <div className="min-w-0 w-full sm:w-auto">
-                  <div className="flex flex-wrap items-baseline gap-1.5 sm:gap-2">
-                    <span className="text-xs font-bold text-gray-600 dark:text-slate-400">{calcCopy?.instantPrice || "Calculated Build Cost:"}</span>
-                    <span className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">${estimatedPrice.toFixed(2)}</span>
-                    <span className="text-[10px] sm:text-[11px] text-gray-500 dark:text-slate-400 font-medium">({selectedQty} pcs • {selectedLayer}L)</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-[10px] sm:text-[11px] text-gray-600 dark:text-slate-400 mt-0.5 font-medium">
-                    <span className="flex items-center gap-1">
-                      <Clock className="size-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Build: <strong className="text-gray-900 dark:text-white">{pricingConfig.buildTimeLabel}</strong>
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <ShieldCheck className="size-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      DFM: <strong className="text-gray-900 dark:text-white">{pricingConfig.dfmCheckLabel}</strong>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              {/* ROW 5: Signature PCBWay Orange "Quote Now" Button + DFM Review + Build Info */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-gray-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={isSubmittingOrder || isUploading}
                     onClick={handleCalculateAndOrder}
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs font-extrabold text-white shadow-md shadow-emerald-600/30 hover:bg-emerald-700 transition active:scale-95 disabled:opacity-75 disabled:pointer-events-none whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 rounded-[3px] bg-[#f58220] px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#e47212] transition active:scale-[0.99] disabled:opacity-75 whitespace-nowrap"
                   >
                     {isSubmittingOrder ? (
-                      <Loader2 className="size-4 animate-spin" />
+                      <Loader2 className="size-3.5 animate-spin" />
                     ) : (
-                      <Calculator className="size-4" />
+                      <Calculator className="size-3.5" />
                     )}
-                    <span>{isSubmittingOrder ? "Placing Quote..." : (calcCopy?.calculateBtn || "Quote Now")}</span>
+                    <span>{isSubmittingOrder ? "Placing..." : calc.quoteBtnLabel}</span>
                   </button>
 
-                  <label className="flex-1 sm:flex-none inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-600 bg-white px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition active:scale-95 dark:border-emerald-500 dark:bg-slate-900 dark:text-emerald-400 dark:hover:bg-slate-800 whitespace-nowrap">
+                  <label className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-[3px] border border-[#009944] bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-[#009944] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800 transition whitespace-nowrap">
                     <Zap className="size-3.5" />
-                    <span>DFM Review</span>
+                    <span>{calc.dfmBtnLabel}</span>
                     <input
                       type="file"
-                      className="sr-only"
+                      className="hidden"
                       accept=".zip,.rar,.7z,.csv,.xlsx,.xls,.txt,.pdf"
                       multiple
                       disabled={isUploading}
@@ -834,196 +863,75 @@ export default function NavbarSlider() {
                     />
                   </label>
                 </div>
+
+                <div className="text-[10.5px] text-gray-500 dark:text-slate-400 flex items-center gap-2.5">
+                  <span>
+                    {calc.buildLabel}{" "}
+                    <strong className="text-gray-800 dark:text-slate-200">
+                      {calc.buildTimeValue}
+                    </strong>
+                  </span>
+                  <span>
+                    ({selectedQty} {calc.qtyUnitLabel} · {selectedLayer}L)
+                  </span>
+                </div>
               </div>
 
-              {/* Order Confirmation Banner */}
-              {confirmedOrder ? (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 sm:px-3.5 py-2 text-xs font-bold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-200">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="truncate">
-                      Order #{confirmedOrder.id.slice(0, 8).toUpperCase()} placed successfully (${confirmedOrder.amount.toFixed(2)})!
-                    </span>
-                  </div>
-                  <Link
-                    href="/admin/orders"
-                    className="inline-flex items-center gap-1 font-black underline hover:text-emerald-700 dark:hover:text-emerald-300 shrink-0"
-                  >
-                    <span>View in Admin Orders</span>
-                    <ArrowRight className="size-3" />
+              {confirmedOrder && (
+                <div className="relative z-10 flex items-center justify-between gap-2 rounded bg-emerald-50 border border-emerald-300 px-2.5 py-1 text-[10.5px] font-bold text-emerald-900">
+                  <span className="truncate">
+                    Order #{confirmedOrder.id.slice(0, 8).toUpperCase()} placed ($
+                    {confirmedOrder.amount.toFixed(2)})
+                  </span>
+                  <Link href="/admin/orders" className="underline shrink-0">
+                    View Orders
                   </Link>
                 </div>
-              ) : null}
+              )}
             </div>
-          </div>
-
-          {/* ----------------------------------------------------------------------- */}
-          {/* RIGHT: Visual Showcase & Quality Trust Cards (5 Cols)                    */}
-          {/* ----------------------------------------------------------------------- */}
-          <div className="flex flex-col justify-between gap-3.5 sm:gap-4 lg:col-span-5 w-full min-w-0">
-            
-            {/* Interactive Showcase Card */}
-            <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl shadow-gray-200/50 flex-1 flex flex-col min-h-[300px] sm:min-h-[380px] dark:border-slate-800 dark:bg-slate-900 dark:shadow-slate-950/50 w-full min-w-0">
-              
-              {/* Quick Tab Selector for Showcase */}
-              <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/80 px-2 sm:px-3 py-1.5 sm:py-2 text-xs dark:border-slate-800 dark:bg-slate-950/80 w-full min-w-0">
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 min-w-0 w-full">
-                  {sliderImages.map((img, idx) => (
-                    <button
-                      key={img.id}
-                      type="button"
-                      onClick={() => {
-                        swiperRef.current?.slideToLoop(idx);
-                        setActiveSlideIndex(idx);
-                      }}
-                      className={`shrink-0 rounded-lg px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold transition whitespace-nowrap ${
-                        activeSlideIndex === idx
-                          ? "bg-white text-emerald-700 shadow-xs border border-gray-200 dark:border-slate-700 dark:bg-slate-800 dark:text-emerald-400"
-                          : "text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-white"
-                      }`}
-                    >
-                      {img.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/60 rounded px-2 py-0.5 dark:bg-emerald-950/80 dark:text-emerald-300 shrink-0 ml-1">
-                  IPC-A-600
-                </span>
-              </div>
-
-              {/* Swiper Visual Showcase */}
-              <div className="relative flex-1 min-h-[260px] sm:min-h-[300px] w-full min-w-0">
-                <Swiper
-                  modules={[Autoplay, EffectFade, Navigation, Pagination]}
-                  loop
-                  slidesPerView={1}
-                  effect="fade"
-                  fadeEffect={{ crossFade: true }}
-                  speed={800}
-                  onSwiper={(swiper) => {
-                    swiperRef.current = swiper;
-                  }}
-                  onSlideChange={(swiper) => {
-                    setActiveSlideIndex(swiper.realIndex);
-                  }}
-                  pagination={{ clickable: true }}
-                  autoplay={{
-                    delay: 4500,
-                    disableOnInteraction: false,
-                    pauseOnMouseEnter: true,
-                  }}
-                  className="premium-hero-swiper h-full w-full"
-                >
-                  {sliderImages.map((image, index) => (
-                    <SwiperSlide key={image.alt}>
-                      <div className="relative h-full min-h-[260px] sm:min-h-[300px] w-full">
-                        <Image
-                          src={image.src}
-                          alt={image.alt}
-                          fill
-                          priority={index === 0}
-                          sizes="(max-width: 1024px) 100vw, 540px"
-                          className="h-full w-full object-cover object-center"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-gray-950/95 via-gray-950/40 to-transparent" />
-                        
-                        {/* Floating Spec Badges */}
-                        <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex flex-wrap gap-1 sm:gap-1.5 pointer-events-none">
-                          {image.specs.map((spec) => (
-                            <span
-                              key={spec}
-                              className="rounded-full bg-gray-900/80 backdrop-blur-md px-2 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-bold text-white border border-white/20 shadow-xs"
-                            >
-                              {spec}
-                            </span>
-                          ))}
-                        </div>
-
-                        {/* Slide Content */}
-                        <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5 text-white">
-                          <span className="inline-block rounded bg-emerald-600 px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-white shadow-xs">
-                            {image.badge}
-                          </span>
-                          <h2 className="mt-1.5 text-sm sm:text-base lg:text-lg font-black tracking-tight text-white leading-snug">
-                            {image.title}
-                          </h2>
-                        </div>
-                      </div>
-                    </SwiperSlide>
-                  ))}
-                </Swiper>
-              </div>
-            </div>
-
-            {/* 4 Trust & Guarantee Chips */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5 w-full min-w-0">
-              <div className="flex items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white px-3 py-2.5 shadow-xs hover:border-emerald-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-600 min-w-0">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <Clock className="size-3.5" />
-                </span>
-                <h3 className="text-[11px] sm:text-xs font-extrabold text-gray-900 dark:text-white truncate">24H Quick-Turn</h3>
-              </div>
-
-              <div className="flex items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white px-3 py-2.5 shadow-xs hover:border-emerald-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-600 min-w-0">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <ShieldCheck className="size-3.5" />
-                </span>
-                <h3 className="text-[11px] sm:text-xs font-extrabold text-gray-900 dark:text-white truncate">100% E-Tested</h3>
-              </div>
-
-              <div className="flex items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white px-3 py-2.5 shadow-xs hover:border-emerald-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-600 min-w-0">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <Microscope className="size-3.5" />
-                </span>
-                <h3 className="text-[11px] sm:text-xs font-extrabold text-gray-900 dark:text-white truncate">IPC Class 2/3</h3>
-              </div>
-
-              <div className="flex items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white px-3 py-2.5 shadow-xs hover:border-emerald-300 transition dark:border-slate-800 dark:bg-slate-900 dark:hover:border-emerald-600 min-w-0">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                  <Truck className="size-3.5" />
-                </span>
-                <h3 className="text-[11px] sm:text-xs font-extrabold text-gray-900 dark:text-white truncate">Global Express</h3>
-              </div>
-            </div>
-
-          </div>
-
-        </div>
-
-        {/* ========================================================================= */}
-        {/* BOTTOM CERTIFICATION & COMPLIANCE BAR                                     */}
-        {/* ========================================================================= */}
-        <div className="mt-5 sm:mt-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-gray-200/70 bg-gray-50/70 px-3 sm:px-4 py-2 sm:py-3 text-xs text-gray-600 dark:border-slate-800 dark:bg-slate-900/60 w-full min-w-0">
-          <div className="flex items-center gap-2 font-bold text-gray-800 dark:text-slate-200 shrink-0">
-            <Award className="size-4 text-emerald-600" />
-            <span>Certified Facility:</span>
-          </div>
-          
-          <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-[10.5px] sm:text-[11px] font-semibold text-gray-600 dark:text-slate-400">
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-              ISO 9001:2015
-            </span>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-              RoHS & REACH
-            </span>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-              UL 94V-0 Rated
-            </span>
-            <span className="flex items-center gap-1 shrink-0">
-              <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
-              IPC-A-600 / 610 Class 3
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-            <Lock className="size-3.5" />
-            <span>Strict NDA Protection</span>
           </div>
         </div>
 
+        {/* Exact PCBWay Bottom Centered Horizontal Bar Indicators */}
+        {slides.length > 1 && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 lg:left-[72%] z-30 flex items-center gap-2">
+            {slides.map((s, idx) => (
+              <button
+                key={s.id || idx}
+                type="button"
+                aria-label={`Slide ${idx + 1}: ${s.label}`}
+                onClick={() => handleSlideJump(idx)}
+                className={`h-[5px] rounded-[2px] transition-all duration-300 shadow-xs ${
+                  safeSlideIndex === idx
+                    ? "w-10 bg-[#009944]"
+                    : "w-6 bg-white/80 hover:bg-white"
+                }`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Clean Facility Trust Strip Directly Below Hero Banner */}
+      <div className="mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:px-10 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-slate-400">
+        <div className="flex items-center gap-1.5 font-bold text-gray-900 dark:text-white">
+          <Award className="size-4 text-[#009944]" />
+          <span>{heroConfig.eyebrow}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-semibold">
+          {heroConfig.trustBadges.map((badge) => (
+            <span key={badge} className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-[#009944]" />
+              {badge}
+            </span>
+          ))}
+        </div>
+
+        <div className="inline-flex items-center gap-1.5 font-bold text-[#009944] dark:text-emerald-400">
+          <Lock className="size-3.5" />
+          <span>{heroConfig.ndaLabel}</span>
+        </div>
       </div>
     </section>
   );

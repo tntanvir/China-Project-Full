@@ -48,11 +48,11 @@ export default function PartnershipClient() {
   const t = getPartnershipTranslation(locale);
 
   // Active track selection state
-  const [selectedTrack, setSelectedTrack] = useState<string>("bsy-alliance");
+  const [selectedTrack, setSelectedTrack] = useState<string>("ft-hu-tech-alliance");
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [faqSearchQuery, setFaqSearchQuery] = useState<string>("");
 
-  // Interactive BSY Tech phase comparison tab
+  // Interactive FT HU TECH phase comparison tab
   const [activePhaseIndex, setActivePhaseIndex] = useState<number>(0);
 
   // Form states
@@ -61,7 +61,7 @@ export default function PartnershipClient() {
     name: "",
     email: "",
     phone: "",
-    track: "bsy-alliance",
+    track: "ft-hu-tech-alliance",
     volume: "",
     message: "",
   });
@@ -158,9 +158,9 @@ export default function PartnershipClient() {
                   size="lg"
                   className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black shadow-lg shadow-emerald-600/25 px-5 sm:px-8 text-xs sm:text-sm transition-all hover:scale-[1.02] cursor-pointer text-center"
                 >
-                  <Link href="#bsy-alliance">
+                  <Link href="#ft-hu-tech-alliance">
                     <Handshake className="mr-2 size-4 shrink-0" />
-                    FT PCB & BSY Tech Alliance ↓
+                    FT PCB & FT HU TECH Alliance ↓
                   </Link>
                 </Button>
 
@@ -204,9 +204,9 @@ export default function PartnershipClient() {
       </section>
 
       {/* ========================================================================= */}
-      {/* 2. FEATURED SPOTLIGHT: STRATEGIC PARTNERSHIP: FT PCB & BSY TECH           */}
+      {/* 2. FEATURED SPOTLIGHT: STRATEGIC PARTNERSHIP: FT PCB & FT HU TECH         */}
       {/* ========================================================================= */}
-      <section id="bsy-alliance" className="max-w-7xl mx-auto px-4 sm:px-6 pt-20 sm:pt-28 relative z-10 scroll-mt-20">
+      <section id="ft-hu-tech-alliance" className="max-w-7xl mx-auto px-4 sm:px-6 pt-20 sm:pt-28 relative z-10 scroll-mt-20">
         <div className="rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-white via-emerald-50/20 to-teal-50/30 dark:from-slate-900 dark:via-slate-900/95 dark:to-[#041a14] p-8 sm:p-12 lg:p-14 shadow-2xl relative overflow-hidden">
           {/* Subtle Cyber Glowing Blobs */}
           <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
@@ -231,12 +231,12 @@ export default function PartnershipClient() {
               {t.bsyPartnership.description}
             </p>
 
-            {/* Outbound Link CTA to BSY Tech */}
+            {/* CTA to Apply / Connect */}
             <div className="pt-2">
               <a
                 href={t.bsyPartnership.websiteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={t.bsyPartnership.websiteUrl.startsWith("http") ? "_blank" : undefined}
+                rel={t.bsyPartnership.websiteUrl.startsWith("http") ? "noopener noreferrer" : undefined}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-extrabold text-xs sm:text-sm shadow-md hover:bg-emerald-600 dark:hover:bg-emerald-400 dark:hover:text-slate-950 transition-all hover:scale-[1.02] cursor-pointer group"
               >
                 <span>{t.bsyPartnership.learnMoreText}</span>
@@ -248,7 +248,7 @@ export default function PartnershipClient() {
           {/* Dual-Ecosystem Interactive Visual Diagram */}
           <div className="mt-12 pt-10 border-t border-slate-200/80 dark:border-slate-800/80 relative z-10">
             <div className="grid lg:grid-cols-12 gap-6 items-center">
-              {/* Left Node: BSY Tech */}
+              {/* Left Node: FT HU TECH */}
               <div className="lg:col-span-5 p-6 rounded-2xl bg-white/90 dark:bg-slate-800/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-700/80 shadow-lg space-y-4 relative group hover:border-emerald-500/50 transition-all">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -257,10 +257,10 @@ export default function PartnershipClient() {
                     </div>
                     <div>
                       <div className="font-black text-base text-slate-900 dark:text-white">
-                        BSY Tech Company
+                        FT HU TECH
                       </div>
                       <div className="text-[11px] text-cyan-600 dark:text-cyan-400 font-bold font-mono">
-                        www.bsytech.com
+                        {t.bsyPartnership.websiteDisplay}
                       </div>
                     </div>
                   </div>
@@ -440,11 +440,11 @@ export default function PartnershipClient() {
                     </p>
                   </div>
 
-                  {/* FT PCB + BSY Tech Unified Approach */}
+                  {/* FT PCB + FT HU TECH Unified Approach */}
                   <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 space-y-2">
                     <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs uppercase tracking-wider">
                       <CheckCircle2 className="size-4" />
-                      <span>FT PCB & BSY Tech Unified Model:</span>
+                      <span>FT PCB & FT HU TECH Unified Model:</span>
                     </div>
                     <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
                       {t.bsyPartnership.phases[activePhaseIndex].unified}
@@ -618,14 +618,14 @@ export default function PartnershipClient() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                   <button
                     type="button"
-                    onClick={() => setFormData((prev) => ({ ...prev, track: "bsy-alliance" }))}
+                    onClick={() => setFormData((prev) => ({ ...prev, track: "ft-hu-tech-alliance" }))}
                     className={`p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer text-left ${
-                      formData.track === "bsy-alliance"
+                      formData.track === "ft-hu-tech-alliance"
                         ? "bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-500/30"
                         : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-emerald-400"
                     }`}
                   >
-                    <div className="truncate">FT & BSY Tech</div>
+                    <div className="truncate">FT PCB & FT HU TECH</div>
                     <div className="text-[10px] opacity-80 truncate">Co-Engineering</div>
                   </button>
 
@@ -789,7 +789,7 @@ export default function PartnershipClient() {
             type="text"
             value={faqSearchQuery}
             onChange={(e) => setFaqSearchQuery(e.target.value)}
-            placeholder="Search partnership questions (e.g. NDA, BSY Tech, distributor, drop-shipping)..."
+            placeholder="Search partnership questions (e.g. NDA, FT HU TECH, distributor, drop-shipping)..."
             className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
           />
           {faqSearchQuery && (

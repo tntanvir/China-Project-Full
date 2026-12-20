@@ -65,13 +65,18 @@ app.post(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded files statically with attachment header for forced download
+// Serve uploaded files statically (inline for images, attachment for CAD/Gerber archives)
 app.use(
     "/uploads",
     express.static("uploads", {
         setHeaders: (res, filePath) => {
             const filename = path.basename(filePath);
-            res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+            const ext = path.extname(filename).toLowerCase();
+            const isImage = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg"].includes(ext);
+            res.setHeader(
+                "Content-Disposition",
+                `${isImage ? "inline" : "attachment"}; filename="${filename}"`,
+            );
             res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
         },
     })

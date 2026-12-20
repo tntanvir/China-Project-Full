@@ -10,6 +10,7 @@ import { QuoteValidation } from "./quote.validation";
 const router = express.Router();
 
 router.get("/pricing-config", QuoteController.getPricingConfig);
+router.get("/hero-config", QuoteController.getHeroConfig);
 
 router.post(
     "/",

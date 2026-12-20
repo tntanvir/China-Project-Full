@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import ApiError from "../../errors/ApiError";
 import { prisma } from "../../shared/prisma";
 import { mergePricingConfig, QUOTE_PRICING_SETTING_KEY, type QuotePricingConfig } from "../../shared/pricingConfig";
+import { HERO_CONFIG_SETTING_KEY, mergeHeroSectionConfig, type HeroSectionConfig } from "../../shared/heroConfig";
 import { NotificationService } from "../notification/notification.service";
 
 type QuotePayload = {
@@ -29,6 +30,14 @@ const getPricingConfig = async (): Promise<QuotePricingConfig> => {
         where: { key: QUOTE_PRICING_SETTING_KEY },
     });
     return mergePricingConfig(row?.value);
+};
+
+const getHeroConfig = async (): Promise<HeroSectionConfig> => {
+    const [heroRow, pricingConfig] = await Promise.all([
+        prisma.systemSetting.findUnique({ where: { key: HERO_CONFIG_SETTING_KEY } }),
+        getPricingConfig(),
+    ]);
+    return mergeHeroSectionConfig(heroRow?.value, pricingConfig);
 };
 
 const calculateQuotePrice = (payload: QuotePayload, config: QuotePricingConfig) => {
@@ -296,6 +305,7 @@ const convertQuoteToOrder = async (
 
 export const QuoteService = {
     getPricingConfig,
+    getHeroConfig,
     calculateQuotePrice,
     createQuote,
     getMyQuotes,

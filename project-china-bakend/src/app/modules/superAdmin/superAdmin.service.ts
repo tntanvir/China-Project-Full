@@ -1,5 +1,16 @@
 import { UserRole, UserStatus, PaymentStatus, OrderStatus } from "@prisma/client";
+import httpStatus from "http-status";
+import ApiError from "../../errors/ApiError";
+import { fileUploader } from "../../helper/fileUploader";
 import { prisma } from "../../shared/prisma";
+import {
+    DEFAULT_HERO_SECTION_CONFIG,
+    HERO_CONFIG_SETTING_KEY,
+    mergeHeroSectionConfig,
+    type HeroSectionConfig,
+    type HeroSlideItem,
+} from "../../shared/heroConfig";
+import { mergePricingConfig, QUOTE_PRICING_SETTING_KEY } from "../../shared/pricingConfig";
 
 const getOverview = async () => {
     const [
@@ -192,6 +203,196 @@ const getMonitoring = async () => {
     };
 };
 
+const syncPricingFromHero = (heroConfig: HeroSectionConfig) => {
+    const basePricing = mergePricingConfig(heroConfig.pricing);
+    const stdSvc = heroConfig.services.find((s) => s.id === "pcb-proto");
+    const smtSvc = heroConfig.services.find((s) => s.id === "pcb-assembly");
+    const flexSvc = heroConfig.services.find((s) => s.id === "flex-pcb");
+    const stencilSvc = heroConfig.services.find((s) => s.id === "smt-stencil");
+
+    const l1 = heroConfig.calculator.layerOptions.find((l) => l.value === "1");
+    const l2 = heroConfig.calculator.layerOptions.find((l) => l.value === "2");
+    const l4 = heroConfig.calculator.layerOptions.find((l) => l.value === "4");
+    const l6 = heroConfig.calculator.layerOptions.find((l) => l.value === "6");
+    const l8 = heroConfig.calculator.layerOptions.find((l) => l.value === "8+" || l.value === "8");
+
+    const hasl = heroConfig.calculator.finishOptions.find((f) => f.id === "HASL");
+    const enig = heroConfig.calculator.finishOptions.find((f) => f.id === "ENIG");
+    const haslLead = heroConfig.calculator.finishOptions.find((f) => f.id === "HASL-LEAD");
+
+    return {
+        ...basePricing,
+        promoPrice: stdSvc ? stdSvc.basePrice : basePricing.promoPrice,
+        pcbAssemblyBaseFee: smtSvc ? smtSvc.basePrice : basePricing.pcbAssemblyBaseFee,
+        pcbAssemblyTag: smtSvc ? smtSvc.tag : basePricing.pcbAssemblyTag,
+        rigidFlexBaseFee: flexSvc ? flexSvc.basePrice : basePricing.rigidFlexBaseFee,
+        rigidFlexTag: flexSvc ? flexSvc.tag : basePricing.rigidFlexTag,
+        smdStencilPrice: stencilSvc ? stencilSvc.basePrice : basePricing.smdStencilPrice,
+        buildTimeLabel: heroConfig.calculator.buildTimeValue,
+        dfmCheckLabel: heroConfig.calculator.dfmValue,
+        layerPrices: {
+            ...basePricing.layerPrices,
+            layer1: l1 ? l1.price : basePricing.layerPrices.layer1,
+            layer2: l2 ? l2.price : basePricing.layerPrices.layer2,
+            layer4: l4 ? l4.price : basePricing.layerPrices.layer4,
+            layer6: l6 ? l6.price : basePricing.layerPrices.layer6,
+            layer8Plus: l8 ? l8.price : basePricing.layerPrices.layer8Plus,
+        },
+        finishFees: {
+            ...basePricing.finishFees,
+            HASL: hasl ? hasl.fee : basePricing.finishFees.HASL,
+            ENIG: enig ? enig.fee : basePricing.finishFees.ENIG,
+            "HASL-LEAD": haslLead ? haslLead.fee : basePricing.finishFees["HASL-LEAD"],
+        },
+    };
+};
+
+const getHeroConfig = async (): Promise<HeroSectionConfig> => {
+    const [heroRow, pricingRow] = await Promise.all([
+        prisma.systemSetting.findUnique({ where: { key: HERO_CONFIG_SETTING_KEY } }),
+        prisma.systemSetting.findUnique({ where: { key: QUOTE_PRICING_SETTING_KEY } }),
+    ]);
+    return mergeHeroSectionConfig(heroRow?.value, mergePricingConfig(pricingRow?.value));
+};
+
+const saveHeroConfigRecord = async (config: HeroSectionConfig, updatedBy?: string) => {
+    const syncedPricing = syncPricingFromHero(config);
+    const nextConfig: HeroSectionConfig = { ...config, pricing: syncedPricing };
+
+    await Promise.all([
+        prisma.systemSetting.upsert({
+            where: { key: HERO_CONFIG_SETTING_KEY },
+            update: { value: nextConfig as object, group: "HERO", updatedBy },
+            create: { key: HERO_CONFIG_SETTING_KEY, value: nextConfig as object, group: "HERO", updatedBy },
+        }),
+        prisma.systemSetting.upsert({
+            where: { key: QUOTE_PRICING_SETTING_KEY },
+            update: { value: syncedPricing as object, group: "PRICING", updatedBy },
+            create: { key: QUOTE_PRICING_SETTING_KEY, value: syncedPricing as object, group: "PRICING", updatedBy },
+        }),
+    ]);
+
+    return nextConfig;
+};
+
+const updateHeroConfig = async (payload: unknown, updatedBy?: string): Promise<HeroSectionConfig> => {
+    const current = await getHeroConfig();
+    const src = (payload && typeof payload === "object" ? payload : {}) as Record<string, any>;
+    const merged = mergeHeroSectionConfig({
+        ...current,
+        ...src,
+        calculator: { ...current.calculator, ...(src.calculator || {}) },
+        pricing: { ...current.pricing, ...(src.pricing || {}) },
+    });
+    return saveHeroConfigRecord(merged, updatedBy);
+};
+
+const parseSpecsField = (rawSpecs: unknown): string[] => {
+    if (Array.isArray(rawSpecs)) {
+        return rawSpecs.map((item) => String(item || "").trim()).filter(Boolean);
+    }
+    if (typeof rawSpecs === "string") {
+        try {
+            const parsed = JSON.parse(rawSpecs);
+            if (Array.isArray(parsed)) {
+                return parsed.map((item) => String(item || "").trim()).filter(Boolean);
+            }
+        } catch {
+            return rawSpecs.split(",").map((item) => item.trim()).filter(Boolean);
+        }
+    }
+    return [];
+};
+
+const createHeroSlide = async (
+    payload: Record<string, any>,
+    file?: Express.Multer.File,
+    updatedBy?: string,
+) => {
+    if (!file?.path) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "Please upload a background image for the hero slide.");
+    }
+
+    const uploaded = await fileUploader.uploadToCloudinary(file.path, "hero-slides");
+    const current = await getHeroConfig();
+
+    const newSlide: HeroSlideItem = {
+        id: `slide-${Date.now()}`,
+        label: String(payload.label || "Featured PCB").trim(),
+        badge: String(payload.badge || "Factory Direct").trim(),
+        title: String(payload.title || "Precision PCB Fabrication & Turnkey PCBA").trim(),
+        description: String(payload.description || "High-precision multilayer PCBs and SMT assembly.").trim(),
+        specs: parseSpecsField(payload.specs),
+        imageUrl: uploaded.url,
+        ctaLabel: String(payload.ctaLabel || "Configure Quote").trim(),
+        ctaHref: String(payload.ctaHref || "/pcb-quote").trim(),
+    };
+
+    const next = await saveHeroConfigRecord(
+        { ...current, slides: [...current.slides, newSlide] },
+        updatedBy,
+    );
+
+    return { slide: newSlide, config: next };
+};
+
+const updateHeroSlide = async (
+    slideId: string,
+    payload: Record<string, any>,
+    file?: Express.Multer.File,
+    updatedBy?: string,
+) => {
+    const current = await getHeroConfig();
+    const index = current.slides.findIndex((slide) => slide.id === slideId);
+    if (index === -1) {
+        throw new ApiError(httpStatus.NOT_FOUND, "Hero slide not found.");
+    }
+
+    let nextImageUrl = current.slides[index].imageUrl;
+    if (file?.path) {
+        const uploaded = await fileUploader.uploadToCloudinary(file.path, "hero-slides");
+        nextImageUrl = uploaded.url;
+    }
+
+    const existing = current.slides[index];
+    const parsedSpecs = parseSpecsField(payload.specs);
+    const updatedSlide: HeroSlideItem = {
+        id: existing.id,
+        label: payload.label !== undefined ? String(payload.label).trim() : existing.label,
+        badge: payload.badge !== undefined ? String(payload.badge).trim() : existing.badge,
+        title: payload.title !== undefined ? String(payload.title).trim() : existing.title,
+        description: payload.description !== undefined ? String(payload.description).trim() : existing.description,
+        specs: parsedSpecs.length > 0 ? parsedSpecs : existing.specs,
+        imageUrl: nextImageUrl,
+        ctaLabel: payload.ctaLabel !== undefined ? String(payload.ctaLabel).trim() : existing.ctaLabel,
+        ctaHref: payload.ctaHref !== undefined ? String(payload.ctaHref).trim() : existing.ctaHref,
+    };
+
+    const nextSlides = [...current.slides];
+    nextSlides[index] = updatedSlide;
+
+    const next = await saveHeroConfigRecord({ ...current, slides: nextSlides }, updatedBy);
+    return { slide: updatedSlide, config: next };
+};
+
+const deleteHeroSlide = async (slideId: string, updatedBy?: string) => {
+    const current = await getHeroConfig();
+    if (current.slides.length <= 1) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "At least one hero slide is required.");
+    }
+
+    const nextSlides = current.slides.filter((slide) => slide.id !== slideId);
+    if (nextSlides.length === current.slides.length) {
+        throw new ApiError(httpStatus.NOT_FOUND, "Hero slide not found.");
+    }
+
+    return saveHeroConfigRecord({ ...current, slides: nextSlides }, updatedBy);
+};
+
+const resetHeroConfig = async (updatedBy?: string) => {
+    return saveHeroConfigRecord(DEFAULT_HERO_SECTION_CONFIG, updatedBy);
+};
+
 export const SuperAdminService = {
     getOverview,
     getSettings,
@@ -199,4 +400,10 @@ export const SuperAdminService = {
     getAuditLogs,
     getSecurityCenter,
     getMonitoring,
+    getHeroConfig,
+    updateHeroConfig,
+    createHeroSlide,
+    updateHeroSlide,
+    deleteHeroSlide,
+    resetHeroConfig,
 };

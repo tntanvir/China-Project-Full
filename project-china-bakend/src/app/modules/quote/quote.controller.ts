@@ -94,6 +94,17 @@ const getPricingConfig = catchAsync(async (_req: Request, res: Response) => {
     });
 });
 
+const getHeroConfig = catchAsync(async (_req: Request, res: Response) => {
+    const result = await QuoteService.getHeroConfig();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Hero & calculator configuration fetched successfully.",
+        data: result,
+    });
+});
+
 const rejectQuote = catchAsync(async (req: AuthRequest, res: Response) => {
     const result = await QuoteService.rejectQuote(String(req.params.quoteId), getActor(req), req.body);
 
@@ -107,6 +118,7 @@ const rejectQuote = catchAsync(async (req: AuthRequest, res: Response) => {
 
 export const QuoteController = {
     getPricingConfig,
+    getHeroConfig,
     createQuote,
     getMyQuotes,
     getAllQuotes,

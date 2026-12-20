@@ -35,7 +35,7 @@ router.patch("/coupons/:id", AdminController.updateCoupon);
 router.delete("/coupons/:id", AdminController.deleteCoupon);
 router.post("/coupons/seed", AdminController.seedCoupons);
 router.get("/pricing-config", AdminController.getPricingConfig);
-router.put("/pricing-config", AdminController.updatePricingConfig);
+router.put("/pricing-config", auth(UserRole.SUPER_ADMIN), AdminController.updatePricingConfig);
 router.get("/catalog-families", AdminController.getCatalogFamilies);
 router.post("/catalog-families", fileUploader.upload.single("image"), AdminController.createCatalogFamily);
 router.patch("/catalog-families/:id", fileUploader.upload.single("image"), AdminController.updateCatalogFamily);
