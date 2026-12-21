@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -224,25 +224,52 @@ function LanguageSelector() {
   );
 }
 
-function DesktopNavItem({ item, sourceItem }: { item: NavItem; sourceItem: NavItem }) {
+function DesktopNavItem({
+  item,
+  sourceItem,
+  isOpen,
+  onOpen,
+  onScheduleClose,
+  onCloseNow,
+}: {
+  item: NavItem;
+  sourceItem: NavItem;
+  isOpen: boolean;
+  onOpen: () => void;
+  onScheduleClose: () => void;
+  onCloseNow: () => void;
+}) {
   const pathname = usePathname();
   const sectionHref = getNavSectionHref(sourceItem.title);
   const isActive = pathname === sectionHref || pathname.startsWith(`${sectionHref}/`);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      open={isOpen}
+      onOpenChange={(next) => (next ? onOpen() : onCloseNow())}
+      modal={false}
+    >
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`${navLinkClass(isActive)} outline-none`}
+          onMouseEnter={onOpen}
+          onMouseLeave={onScheduleClose}
+          className={`${navLinkClass(isActive || isOpen)} outline-none`}
         >
           <span>{item.title}</span>
-          <ChevronDown className="size-3 opacity-60 transition-transform group-hover:rotate-180" />
+          <ChevronDown
+            className={`size-3 opacity-60 transition-transform duration-150 ${
+              isOpen ? "rotate-180 opacity-100" : ""
+            }`}
+          />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
         sideOffset={6}
+        onMouseEnter={onOpen}
+        onMouseLeave={onScheduleClose}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-64 rounded-2xl border border-gray-200/90 bg-white/98 p-1.5 shadow-xl backdrop-blur-2xl text-gray-900 dark:border-slate-800 dark:bg-slate-900/98 dark:text-slate-100"
       >
         <DropdownMenuGroup>
@@ -250,6 +277,7 @@ function DesktopNavItem({ item, sourceItem }: { item: NavItem; sourceItem: NavIt
             <span className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-slate-400">{item.title}</span>
             <Link
               href={sectionHref}
+              onClick={onCloseNow}
               className="text-[10px] font-black text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
             >
               Overview →
@@ -264,6 +292,7 @@ function DesktopNavItem({ item, sourceItem }: { item: NavItem; sourceItem: NavIt
               >
                 <Link
                   href={getNavPageHref(sourceItem.title, sourceItem.items[index] ?? sub)}
+                  onClick={onCloseNow}
                   className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-emerald-50 hover:text-emerald-800 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-emerald-400"
                 >
                   <span className="size-1.5 rounded-full bg-emerald-500 shrink-0" />
@@ -295,24 +324,49 @@ const pcbaCategories = [
   { name: "3D AOI & X-Ray Testing", badge: "100% Tested", tag: "Zero Defect", href: "/products?category=PCBA" },
 ];
 
-function ProductsMegaMenu({ label }: { label?: string }) {
+function ProductsMegaMenu({
+  label,
+  isOpen,
+  onOpen,
+  onScheduleClose,
+  onCloseNow,
+}: {
+  label?: string;
+  isOpen: boolean;
+  onOpen: () => void;
+  onScheduleClose: () => void;
+  onCloseNow: () => void;
+}) {
   const pathname = usePathname();
   const isActive = pathname === "/products" || pathname.startsWith("/products/");
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      open={isOpen}
+      onOpenChange={(next) => (next ? onOpen() : onCloseNow())}
+      modal={false}
+    >
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`${navLinkClass(isActive)} outline-none`}
+          onMouseEnter={onOpen}
+          onMouseLeave={onScheduleClose}
+          className={`${navLinkClass(isActive || isOpen)} outline-none`}
         >
           <span>{label || "Products"}</span>
-          <ChevronDown className="size-3 opacity-60" />
+          <ChevronDown
+            className={`size-3 opacity-60 transition-transform duration-150 ${
+              isOpen ? "rotate-180 opacity-100" : ""
+            }`}
+          />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
         sideOffset={6}
+        onMouseEnter={onOpen}
+        onMouseLeave={onScheduleClose}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-[min(840px,calc(100vw-2rem))] rounded-3xl border border-gray-200/90 bg-white/98 p-4 text-gray-900 shadow-2xl backdrop-blur-2xl dark:border-slate-800 dark:bg-slate-900/98 dark:text-slate-100"
       >
         <div className="grid gap-6 md:grid-cols-12">
@@ -324,7 +378,11 @@ function ProductsMegaMenu({ label }: { label?: string }) {
                 <Cpu className="size-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white">PCB Fabrication</span>
               </div>
-              <Link href="/products?category=PCB%20Fabrication" className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300">
+              <Link
+                href="/products?category=PCB%20Fabrication"
+                onClick={onCloseNow}
+                className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+              >
                 All PCBs →
               </Link>
             </div>
@@ -333,6 +391,7 @@ function ProductsMegaMenu({ label }: { label?: string }) {
                 <Link
                   key={item.name}
                   href={item.href}
+                  onClick={onCloseNow}
                   className="group flex items-center justify-between rounded-xl p-2 text-xs transition hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-slate-800/80 dark:hover:text-emerald-400"
                 >
                   <div>
@@ -354,7 +413,11 @@ function ProductsMegaMenu({ label }: { label?: string }) {
                 <Layers3 className="size-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white">PCBA Assembly</span>
               </div>
-              <Link href="/products?category=PCBA" className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300">
+              <Link
+                href="/products?category=PCBA"
+                onClick={onCloseNow}
+                className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
+              >
                 All PCBA →
               </Link>
             </div>
@@ -363,6 +426,7 @@ function ProductsMegaMenu({ label }: { label?: string }) {
                 <Link
                   key={item.name}
                   href={item.href}
+                  onClick={onCloseNow}
                   className="group flex items-center justify-between rounded-xl p-2 text-xs transition hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-slate-800/80 dark:hover:text-emerald-400"
                 >
                   <div>
@@ -394,6 +458,7 @@ function ProductsMegaMenu({ label }: { label?: string }) {
             <div className="mt-4 pt-3 border-t border-emerald-200/60 dark:border-emerald-800/60">
               <Link
                 href="/pcb-quote"
+                onClick={onCloseNow}
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 transition"
               >
                 <Calculator className="size-3.5" />
@@ -494,7 +559,43 @@ function MobileNavItem({
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pathname = usePathname();
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const openMenuNow = useCallback(
+    (key: string) => {
+      clearCloseTimer();
+      setOpenMenu(key);
+    },
+    [clearCloseTimer]
+  );
+
+  const scheduleCloseMenu = useCallback(() => {
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => setOpenMenu(null), 130);
+  }, [clearCloseTimer]);
+
+  const closeMenuNow = useCallback(() => {
+    clearCloseTimer();
+    setOpenMenu(null);
+  }, [clearCloseTimer]);
+
+  useEffect(() => {
+    return () => clearCloseTimer();
+  }, [clearCloseTimer]);
+
+  useEffect(() => {
+    setOpenMenu(null);
+  }, [pathname]);
+
   const dictionary = useDictionary();
   const navItems = dictionary.navbar.navItems;
   const sourceNavItems = sourceDictionary.navbar.navItems;
@@ -623,19 +724,30 @@ export default function Navbar() {
             {homeItem ? (
               <Link
                 href="/"
+                onMouseEnter={closeMenuNow}
                 className={navLinkClass(pathname === "/")}
               >
                 {homeItem.title}
               </Link>
             ) : null}
 
-            <ProductsMegaMenu label={productsNavLabel} />
+            <ProductsMegaMenu
+              label={productsNavLabel}
+              isOpen={openMenu === "Products"}
+              onOpen={() => openMenuNow("Products")}
+              onScheduleClose={scheduleCloseMenu}
+              onCloseNow={closeMenuNow}
+            />
 
             {dropdownNavItems.map(({ item, sourceItem }) => (
               <DesktopNavItem
                 key={item.title}
                 item={item}
                 sourceItem={sourceItem}
+                isOpen={openMenu === sourceItem.title}
+                onOpen={() => openMenuNow(sourceItem.title)}
+                onScheduleClose={scheduleCloseMenu}
+                onCloseNow={closeMenuNow}
               />
             ))}
           </nav>
@@ -643,7 +755,7 @@ export default function Navbar() {
           {/* Right Secondary Trust Badge */}
           <div className="flex items-center gap-3 text-xs font-semibold text-gray-500 dark:text-slate-400 shrink-0">
             <Link
-              href="/pcb-quote"
+              href="/gerber-view"
               className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 transition dark:text-emerald-400 dark:hover:text-emerald-300"
             >
               <Sparkles className="size-3 text-emerald-600 dark:text-emerald-400" />
@@ -669,6 +781,14 @@ export default function Navbar() {
             >
               <Calculator className="size-4" />
               Start Instant PCB Quote
+            </Link>
+            <Link
+              href="/gerber-view"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/60 p-2.5 text-xs font-black text-emerald-700 dark:text-emerald-300"
+            >
+              <Sparkles className="size-4" />
+              Free DFM Review &amp; Gerber Viewer
             </Link>
 
             {homeItem ? (

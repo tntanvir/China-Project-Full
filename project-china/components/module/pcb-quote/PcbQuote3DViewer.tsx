@@ -1,34 +1,38 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useTheme } from "next-themes";
 import {
   Box,
   Check,
-  CheckCircle2,
-  Cpu,
+  Compass,
   Expand,
   Eye,
   FlipHorizontal2,
-  Layers,
+  Layers3,
   Maximize2,
-  Minimize2,
   RotateCcw,
   RotateCw,
-  ShieldCheck,
   Sparkles,
-  Zap,
-  ZoomIn,
-  ZoomOut,
-  Sliders,
-  Layers3,
   X,
-  Compass,
-  Activity,
-  ChevronRight,
-  Info,
 } from "lucide-react";
+import {
+  BarePcbTextureSet,
+  PcbSilkscreenColor,
+  StudioEnvironmentHandle,
+  createBarePcbTextureSet,
+  createCastellatedEdgesGroup,
+  createContactShadowMesh,
+  createCornerPlatedBarrels,
+  createExplodedStackupGroup,
+  createGoldFingersGroup,
+  createRoundedPcbGeometry,
+  createStudioEnvironment,
+  disposeGroupResources,
+  getFinishMetalHex,
+  normalizeSurfaceFinish,
+} from "@/lib/pcb-3d-engine";
 
 export interface PcbQuote3DViewerProps {
   length: string;
@@ -135,484 +139,9 @@ export const SOLDER_MASK_PALETTE: Record<
   },
 };
 
-// Generates procedural top PCB texture with true background color, copper traces, pads, and silkscreen
-function createTopPcbTexture(
-  solderMask: string,
-  silkscreen: string,
-  surfaceFinish: string,
-  lengthMm: number,
-  widthMm: number,
-  layers: string,
-  material: string,
-  edgeConnector = "No",
-  castellatedHoles = "No",
-  isXRay = false
-): THREE.CanvasTexture {
-  if (typeof document === "undefined") {
-    return new THREE.CanvasTexture({} as HTMLCanvasElement);
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 2048;
-  canvas.height = 1440;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return new THREE.CanvasTexture(canvas);
-
-  const w = canvas.width;
-  const h = canvas.height;
-
-  const maskCfg = SOLDER_MASK_PALETTE[solderMask] || SOLDER_MASK_PALETTE.Green;
-
-  // 1. Solder Mask Background Fill
-  if (isXRay) {
-    ctx.fillStyle = "#02121a";
-    ctx.fillRect(0, 0, w, h);
-  } else if (maskCfg.isBare || material === "Rogers") {
-    // Bare FR-4 fiberglass laminate or Rogers ceramic hydrocarbon
-    ctx.fillStyle = material === "Rogers" ? "#dfd7c8" : "#925923";
-    ctx.fillRect(0, 0, w, h);
-    // Fiberglass weave pattern
-    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-    for (let x = 0; x < w; x += 10) ctx.fillRect(x, 0, 5, h);
-    for (let y = 0; y < h; y += 10) ctx.fillRect(0, y, w, 5);
-  } else {
-    ctx.fillStyle = maskCfg.bgHex;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle gloss / fiberglass weave texture
-    ctx.fillStyle = "rgba(255, 255, 255, 0.02)";
-    for (let x = 0; x < w; x += 8) ctx.fillRect(x, 0, 4, h);
-    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 4);
-  }
-
-  // Determine Finish Color for Pads & Exposed Metal
-  const isGold = surfaceFinish.includes("ENIG") || surfaceFinish.includes("Hard Gold");
-  const isSilver =
-    surfaceFinish.includes("Silver") ||
-    surfaceFinish.includes("HASL") ||
-    surfaceFinish.includes("Tin");
-  const isOSP = surfaceFinish.includes("OSP");
-
-  let padFill = "#f59e0b"; // Vibrant 24K Gold
-  if (isSilver) {
-    padFill = surfaceFinish.includes("Silver") ? "#f8fafc" : "#e2e8f0";
-  } else if (isOSP) {
-    padFill = "#ea580c"; // Warm bare copper
-  }
-
-  if (isXRay) {
-    padFill = "#00f0ff";
-  }
-
-  // 2. Copper Ground Pour & Copper Routing Traces
-  // Ground plane copper hatch grid
-  if (!isXRay && !maskCfg.isBare) {
-    ctx.fillStyle = maskCfg.reliefColor;
-    for (let x = 120; x < w - 120; x += 32) {
-      for (let y = 120; y < h - 120; y += 32) {
-        if ((x + y) % 64 === 0) {
-          ctx.fillRect(x, y, 4, 4);
-        }
-      }
-    }
-  }
-
-  // Copper routing traces
-  const traceStroke = isXRay
-    ? "rgba(0, 240, 255, 0.85)"
-    : maskCfg.isBare
-    ? "rgba(180, 83, 9, 0.85)"
-    : maskCfg.traceColor;
-
-  ctx.strokeStyle = traceStroke;
-  ctx.lineWidth = 6;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-
-  // Draw Bus routing channels
-  const drawBus = (
-    startX: number,
-    startY: number,
-    endX: number,
-    endY: number,
-    lines: number,
-    gap: number
-  ) => {
-    for (let i = 0; i < lines; i++) {
-      const off = (i - lines / 2) * gap;
-      ctx.beginPath();
-      ctx.moveTo(startX + off, startY);
-      const midY = startY + (endY - startY) * 0.45;
-      const midX = startX + off + (endX - startX) * 0.5;
-      ctx.lineTo(midX, midY);
-      ctx.lineTo(endX + off, endY);
-      ctx.stroke();
-    }
-  };
-
-  drawBus(w * 0.45, h * 0.5, w * 0.2, h * 0.25, 7, 14);
-  drawBus(w * 0.55, h * 0.5, w * 0.82, h * 0.3, 9, 14);
-  drawBus(w * 0.5, h * 0.55, w * 0.35, h * 0.82, 7, 14);
-  drawBus(w * 0.55, h * 0.55, w * 0.8, h * 0.75, 9, 14);
-
-  // Serpentine delay matching high-speed traces
-  ctx.beginPath();
-  let sx = w * 0.48;
-  let sy = h * 0.34;
-  ctx.moveTo(sx, sy);
-  for (let j = 0; j < 6; j++) {
-    sx += 32;
-    sy += j % 2 === 0 ? -36 : 36;
-    ctx.lineTo(sx, sy);
-  }
-  ctx.stroke();
-
-  // 3. SMT Footprints & Solder Pads
-  ctx.fillStyle = padFill;
-  ctx.strokeStyle = padFill;
-
-  // Center BGA SoC Matrix Footprint
-  const cx = w * 0.5;
-  const cy = h * 0.5;
-  const bgaSpan = 150;
-  for (let bx = -bgaSpan; bx <= bgaSpan; bx += 22) {
-    for (let by = -bgaSpan; by <= bgaSpan; by += 22) {
-      if (Math.abs(bx) > bgaSpan * 0.65 || Math.abs(by) > bgaSpan * 0.65) {
-        ctx.beginPath();
-        ctx.arc(cx + bx, cy + by, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  // SOIC-16 Footprint
-  const soicX = w * 0.24;
-  const soicY = h * 0.32;
-  for (let p = 0; p < 8; p++) {
-    const py = soicY - 70 + p * 20;
-    ctx.fillRect(soicX - 45, py, 26, 9);
-    ctx.fillRect(soicX + 20, py, 26, 9);
-  }
-
-  // QFP-32 Footprint
-  const qfpX = w * 0.76;
-  const qfpY = h * 0.35;
-  const qfpSpan = 65;
-  for (let q = -qfpSpan; q <= qfpSpan; q += 18) {
-    ctx.fillRect(qfpX + q, qfpY - qfpSpan - 24, 8, 22);
-    ctx.fillRect(qfpX + q, qfpY + qfpSpan + 2, 8, 22);
-    ctx.fillRect(qfpX - qfpSpan - 24, qfpY + q, 22, 8);
-    ctx.fillRect(qfpX + qfpSpan + 2, qfpY + q, 22, 8);
-  }
-
-  // Passives 0603 / 0805 pads
-  const draw0805 = (px: number, py: number, vertical = false) => {
-    if (vertical) {
-      ctx.fillRect(px - 9, py - 18, 18, 12);
-      ctx.fillRect(px - 9, py + 6, 18, 12);
-    } else {
-      ctx.fillRect(px - 18, py - 9, 12, 18);
-      ctx.fillRect(px + 6, py - 9, 12, 18);
-    }
-  };
-
-  for (let i = 0; i < 14; i++) {
-    draw0805(w * 0.32 + (i % 5) * 40, h * 0.65 + Math.floor(i / 5) * 35, i % 2 === 0);
-    draw0805(w * 0.62 + (i % 4) * 45, h * 0.66 + Math.floor(i / 4) * 35, i % 3 === 0);
-  }
-
-  // Plated Through-Hole Vias (PTH microvias scattered across ground planes)
-  const drawVia = (vx: number, vy: number) => {
-    ctx.fillStyle = padFill;
-    ctx.beginPath();
-    ctx.arc(vx, vy, 8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#09090b"; // Hole drill
-    ctx.beginPath();
-    ctx.arc(vx, vy, 4, 0, Math.PI * 2);
-    ctx.fill();
-  };
-
-  for (let vx = 180; vx < w - 180; vx += 120) {
-    drawVia(vx, h * 0.18);
-    drawVia(vx + 60, h * 0.88);
-  }
-
-  // Edge Connector Gold Fingers
-  if (edgeConnector === "Yes" || surfaceFinish === "Hard Gold") {
-    ctx.fillStyle = "#d97706";
-    const fingerW = 24;
-    const fingerH = 80;
-    for (let fx = 120; fx < w - 120; fx += 38) {
-      ctx.fillRect(fx, h - fingerH - 10, fingerW, fingerH);
-      ctx.beginPath();
-      ctx.arc(fx + fingerW / 2, h - fingerH - 10, fingerW / 2, Math.PI, 0);
-      ctx.fill();
-    }
-    ctx.fillStyle = padFill;
-  }
-
-  // Castellated Hole Vias (Along Left & Right Borders)
-  if (castellatedHoles === "Yes") {
-    ctx.fillStyle = padFill;
-    for (let cy = 160; cy < h - 160; cy += 60) {
-      // Left edge
-      ctx.beginPath();
-      ctx.arc(10, cy, 18, -Math.PI / 2, Math.PI / 2);
-      ctx.fill();
-      ctx.fillStyle = "#18181b";
-      ctx.beginPath();
-      ctx.arc(10, cy, 10, -Math.PI / 2, Math.PI / 2);
-      ctx.fill();
-      ctx.fillStyle = padFill;
-
-      // Right edge
-      ctx.beginPath();
-      ctx.arc(w - 10, cy, 18, Math.PI / 2, -Math.PI / 2);
-      ctx.fill();
-      ctx.fillStyle = "#18181b";
-      ctx.beginPath();
-      ctx.arc(w - 10, cy, 10, Math.PI / 2, -Math.PI / 2);
-      ctx.fill();
-      ctx.fillStyle = padFill;
-    }
-  }
-
-  // Corner Mounting Holes (Plated Through-Hole M3 with Ground Pad)
-  const drawCornerMount = (mx: number, my: number) => {
-    ctx.fillStyle = padFill;
-    ctx.beginPath();
-    ctx.arc(mx, my, 46, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#111827"; // Drill hole opening
-    ctx.beginPath();
-    ctx.arc(mx, my, 26, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 8 thermal relief spokes
-    ctx.strokeStyle = padFill;
-    ctx.lineWidth = 4;
-    for (let a = 0; a < 8; a++) {
-      const angle = (a * Math.PI) / 4;
-      ctx.beginPath();
-      ctx.moveTo(mx + Math.cos(angle) * 26, my + Math.sin(angle) * 26);
-      ctx.lineTo(mx + Math.cos(angle) * 58, my + Math.sin(angle) * 58);
-      ctx.stroke();
-    }
-  };
-
-  drawCornerMount(85, 85);
-  drawCornerMount(w - 85, 85);
-  drawCornerMount(85, h - 85);
-  drawCornerMount(w - 85, h - 85);
-
-  // 4. Crisp Silkscreen Markings & Dynamic Metadata
-  if (silkscreen !== "None" && !isXRay) {
-    let silkColor = "#ffffff";
-    if (silkscreen === "Black" || solderMask === "White") silkColor = "#09090b";
-    if (silkscreen === "Yellow") silkColor = "#facc15";
-
-    ctx.fillStyle = silkColor;
-    ctx.strokeStyle = silkColor;
-    ctx.lineWidth = 2.5;
-
-    // Component Outlines
-    ctx.strokeRect(cx - 105, cy - 105, 210, 210);
-    ctx.strokeRect(soicX - 35, soicY - 75, 70, 150);
-    ctx.strokeRect(qfpX - 55, qfpY - 55, 110, 110);
-
-    // Component Reference Designators
-    ctx.font = "bold 18px 'JetBrains Mono', monospace";
-    ctx.fillText("U1 (SoC)", cx - 40, cy - 115);
-    ctx.fillText("U2 (FLASH)", soicX - 35, soicY - 85);
-    ctx.fillText("U3 (MCU)", qfpX - 35, qfpY - 65);
-    ctx.fillText("J1 (USB-C)", 145, h * 0.5 - 45);
-    ctx.fillText("Y1", w * 0.28, h * 0.72);
-    ctx.fillText("D1", w * 0.82, h * 0.72);
-
-    // Pin 1 Dots
-    ctx.beginPath();
-    ctx.arc(cx - 95, cy - 95, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(soicX - 25, soicY - 65, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Board Silkscreen Text (Reflects ACTIVE USER CONFIGURATION!)
-    ctx.font = "bold 32px 'JetBrains Mono', 'Courier New', monospace";
-    ctx.fillText("FEITIAN ELECTRONIC TECH", 160, 95);
-
-    ctx.font = "bold 22px 'JetBrains Mono', 'Courier New', monospace";
-    ctx.fillText(
-      `JOB: FT-${lengthMm}x${widthMm} • ${layers} • ${material}`,
-      160,
-      130
-    );
-
-    ctx.font = "bold 18px 'JetBrains Mono', 'Courier New', monospace";
-    ctx.fillText(
-      `THICKNESS: ${lengthMm}x${widthMm}x${layers} | ${surfaceFinish} | MASK: ${solderMask}`,
-      160,
-      160
-    );
-
-    // ESD / RoHS / CE Markings
-    ctx.font = "bold 20px monospace";
-    ctx.fillText("RoHS COMPLIANT [Pb-Free]", w - 460, 95);
-    ctx.fillText("REV 4.2 • 94V-0", w - 340, 130);
-
-    // 2D Barcode DataMatrix Symbol impression
-    const bx = w - 240;
-    const by = h - 220;
-    ctx.strokeRect(bx, by, 90, 90);
-    for (let rx = 0; rx < 6; rx++) {
-      for (let ry = 0; ry < 6; ry++) {
-        if ((rx + ry) % 2 === 0 || (rx * ry) % 3 === 0) {
-          ctx.fillRect(bx + 10 + rx * 12, by + 10 + ry * 12, 10, 10);
-        }
-      }
-    }
-
-    // Optical Alignment Fiducials
-    const drawFiducial = (fx: number, fy: number) => {
-      ctx.beginPath();
-      ctx.arc(fx, fy, 14, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(fx, fy, 5, 0, Math.PI * 2);
-      ctx.fill();
-    };
-
-    drawFiducial(w * 0.1, h * 0.5);
-    drawFiducial(w * 0.9, h * 0.5);
-    drawFiducial(w * 0.5, h * 0.12);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-// Generates procedural bottom PCB texture with ground plane, test pads, and compliance markings
-function createBottomPcbTexture(
-  solderMask: string,
-  silkscreen: string,
-  surfaceFinish: string,
-  material: string,
-  isXRay = false
-): THREE.CanvasTexture {
-  if (typeof document === "undefined") {
-    return new THREE.CanvasTexture({} as HTMLCanvasElement);
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 2048;
-  canvas.height = 1440;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return new THREE.CanvasTexture(canvas);
-
-  const w = canvas.width;
-  const h = canvas.height;
-
-  const maskCfg = SOLDER_MASK_PALETTE[solderMask] || SOLDER_MASK_PALETTE.Green;
-
-  if (isXRay) {
-    ctx.fillStyle = "#02121a";
-    ctx.fillRect(0, 0, w, h);
-  } else if (material === "Aluminum") {
-    // Brushed Aluminum Backing Plate
-    ctx.fillStyle = "#d1d5db";
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
-    for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 2, h);
-  } else if (material === "Copper Base") {
-    // Pure Brushed Heavy Copper Plate
-    ctx.fillStyle = "#c2410c";
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    ctx.fillStyle = maskCfg.bgHex;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  const isGold = surfaceFinish.includes("ENIG") || surfaceFinish.includes("Hard Gold");
-  const padFill = isGold ? "#f59e0b" : "#e2e8f0";
-
-  // Bottom Ground Mesh vias & test points
-  ctx.fillStyle = padFill;
-  for (let x = 180; x < w - 180; x += 90) {
-    for (let y = 180; y < h - 180; y += 90) {
-      if ((x + y) % 180 === 0) {
-        ctx.beginPath();
-        ctx.arc(x, y, 6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  // Bottom Silkscreen
-  if (silkscreen !== "None" && !isXRay && material !== "Aluminum" && material !== "Copper Base") {
-    let silkColor = "#ffffff";
-    if (silkscreen === "Black" || solderMask === "White") silkColor = "#09090b";
-    ctx.fillStyle = silkColor;
-    ctx.font = "bold 26px 'JetBrains Mono', monospace";
-    ctx.fillText("FEITIAN CAM ENGINE • BOTTOM LAYER", 180, h - 140);
-    ctx.font = "bold 18px monospace";
-    ctx.fillText("MADE IN CHINA • ISO9001 / IATF16949 / UL CERTIFIED", 180, h - 100);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-// Generates multi-layer substrate edge texture showing prepreg fiberglass and copper plane stripes
-function createEdgeTexture(layers: string): THREE.CanvasTexture {
-  if (typeof document === "undefined") {
-    return new THREE.CanvasTexture({} as HTMLCanvasElement);
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return new THREE.CanvasTexture(canvas);
-
-  const w = canvas.width;
-  const h = canvas.height;
-
-  // Dark realistic FR4 core
-  ctx.fillStyle = "#3d2a14";
-  ctx.fillRect(0, 0, w, h);
-
-  // Micro fiberglass grain
-  ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
-  for (let y = 0; y < h; y += 4) {
-    ctx.fillRect(0, y, w, 2);
-  }
-
-  // Parse layer count
-  const layerNum = parseInt(layers) || 2;
-  const copperCount = Math.max(2, Math.min(14, layerNum));
-
-  // Multi-layer copper laminates along board cross-section
-  ctx.fillStyle = "#f59e0b"; // Glowing copper foil stripe
-  const step = h / (copperCount + 1);
-  for (let i = 1; i <= copperCount; i++) {
-    const y = i * step;
-    ctx.fillRect(0, y - 2, w, 4);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(12, 1);
-  texture.needsUpdate = true;
-  return texture;
+function normalizeSilkscreen(val: string): PcbSilkscreenColor {
+  if (val === "Black" || val === "Yellow" || val === "None") return val;
+  return "White";
 }
 
 export default function PcbQuote3DViewer({
@@ -628,7 +157,6 @@ export default function PcbQuote3DViewer({
   castellatedHoles = "No",
   finishedCopper = "1oz Cu",
   viaProcess = "Tenting vias",
-  boardType = "Single piece",
   className = "",
 }: PcbQuote3DViewerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -639,15 +167,18 @@ export default function PcbQuote3DViewer({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const boardGroupRef = useRef<THREE.Group | null>(null);
   const boardMeshRef = useRef<THREE.Mesh | null>(null);
-  const compGroupRef = useRef<THREE.Group | null>(null);
-  const edgeFingersRef = useRef<THREE.Group | null>(null);
+  const detailGroupRef = useRef<THREE.Group | null>(null);
+  const stackupGroupRef = useRef<THREE.Group | null>(null);
   const animFrameId = useRef<number | null>(null);
 
-  // Materials References
+  // PBR Materials & Resources
   const topMaterialRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
   const bottomMaterialRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
   const edgeMaterialRef = useRef<THREE.MeshStandardMaterial | null>(null);
-  const padMaterialsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const metalDetailMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const textureSetRef = useRef<BarePcbTextureSet | null>(null);
+  const envRef = useRef<StudioEnvironmentHandle | null>(null);
+  const shadowRef = useRef<{ mesh: THREE.Mesh; dispose: () => void } | null>(null);
 
   // Lights References
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null);
@@ -667,45 +198,57 @@ export default function PcbQuote3DViewer({
   const [cameraPreset, setCameraPreset] = useState<"iso" | "top" | "bottom" | "side">("iso");
   const [syncedBadgeText, setSyncedBadgeText] = useState<string | null>(null);
 
+  // Ref mirror to avoid stale closure inside requestAnimationFrame
+  const autoRotateRef = useRef(autoRotate);
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
+
   // Parsed Numerical Inputs
   const lengthNum = Math.max(10, Math.min(600, parseFloat(length) || 100));
   const widthNum = Math.max(10, Math.min(600, parseFloat(width) || 100));
   const thicknessNum = Math.max(0.4, Math.min(3.2, parseFloat(thickness) || 1.6));
+  const layerCount = Math.max(1, parseInt(layers) || 2);
+  const finishId = normalizeSurfaceFinish(surfaceFinish);
+  const hasEdgeFingers = edgeConnector === "Yes" || surfaceFinish.includes("Hard Gold");
+  const hasCastellated = castellatedHoles === "Yes";
 
-  // Dynamic 3D Dimensions:
+  // Dynamic 3D Dimensions
   const aspectRatio = lengthNum / widthNum;
   const baseScale = Math.min(1.35, Math.max(0.72, Math.sqrt((lengthNum * widthNum) / 10000)));
   const dimX = Math.min(13.0, Math.max(4.8, 8.5 * Math.sqrt(aspectRatio) * baseScale * 0.85));
   const dimZ = Math.min(10.0, Math.max(3.8, (6.0 / Math.sqrt(aspectRatio)) * baseScale * 0.85));
   const dimY = Math.max(0.08, Math.min(0.65, (thicknessNum / 1.6) * 0.28));
 
-  const isGold = surfaceFinish.includes("ENIG") || surfaceFinish.includes("Hard Gold");
+  const holeInsetX = Math.max(0.28, dimX * 0.055);
+  const holeInsetZ = Math.max(0.28, dimZ * 0.082);
+  const holeRadius = Math.max(0.11, Math.min(0.24, dimX * 0.022));
 
   // Inertia Drag & Camera State
   const isDragging = useRef(false);
   const prevPointer = useRef({ x: 0, y: 0 });
   const rotTarget = useRef({ x: 0.55, y: -0.45 });
   const currentRot = useRef({ x: 0.55, y: -0.45 });
-  const zoomTarget = useRef(14.5);
-  const currentZoom = useRef(14.5);
+  const zoomTarget = useRef(13.8);
+  const currentZoom = useRef(13.8);
 
   // Preset Camera Angles
   const setCameraView = (view: "iso" | "top" | "bottom" | "side") => {
     setCameraPreset(view);
     if (view === "iso") {
       rotTarget.current = { x: 0.55, y: -0.45 };
-      zoomTarget.current = isExpanded ? 16.0 : 14.5;
+      zoomTarget.current = isExpanded ? 15.2 : 13.8;
       setIsFlipped(false);
     } else if (view === "top") {
-      rotTarget.current = { x: 0.0, y: 0.0 };
-      zoomTarget.current = isExpanded ? 14.0 : 12.5;
+      rotTarget.current = { x: 1.56, y: 0.0 };
+      zoomTarget.current = isExpanded ? 14.0 : 12.6;
       setIsFlipped(false);
     } else if (view === "bottom") {
-      rotTarget.current = { x: -Math.PI, y: 0.0 };
-      zoomTarget.current = isExpanded ? 14.0 : 12.5;
+      rotTarget.current = { x: -1.56, y: 0.0 };
+      zoomTarget.current = isExpanded ? 14.0 : 12.6;
       setIsFlipped(true);
     } else if (view === "side") {
-      rotTarget.current = { x: 0.1, y: -Math.PI / 2 };
+      rotTarget.current = { x: 0.08, y: -Math.PI / 2 };
       zoomTarget.current = isExpanded ? 13.0 : 11.5;
       setIsFlipped(false);
     }
@@ -736,13 +279,14 @@ export default function PcbQuote3DViewer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isExpanded]);
 
-  // 1. Initialize Three.js Scene
+  // 1. Initialize Three.js Scene & Pure Bare PCB Model
   useEffect(() => {
     const targetMount = isExpanded ? fullscreenMountRef.current : mountRef.current;
     if (!targetMount) return;
 
     const w = targetMount.clientWidth || (isExpanded ? window.innerWidth : 360);
     const h = targetMount.clientHeight || (isExpanded ? window.innerHeight : 260);
+    const useDarkEnv = isDark || isExpanded;
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -759,269 +303,162 @@ export default function PcbQuote3DViewer({
     renderer.setSize(w, h);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.18;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     rendererRef.current = renderer;
 
     targetMount.replaceChildren(renderer.domElement);
 
+    // Studio PMREM Environment Reflections
+    const env = createStudioEnvironment(renderer, useDarkEnv);
+    envRef.current = env;
+    scene.environment = env.envMap;
+
     // Studio Lights
-    const ambientLight = new THREE.AmbientLight(0xffffff, isDark ? 0.95 : 1.45);
+    const ambientLight = new THREE.AmbientLight(0xffffff, useDarkEnv ? 0.48 : 0.6);
     ambientLightRef.current = ambientLight;
     scene.add(ambientLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, isDark ? 2.0 : 2.3);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, useDarkEnv ? 1.75 : 1.9);
     keyLight.position.set(10, 15, 12);
     keyLightRef.current = keyLight;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 1.25);
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.9);
     fillLight.position.set(-12, -7, 10);
     fillLightRef.current = fillLight;
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(isDark ? 0x10b981 : 0x059669, isDark ? 1.6 : 1.15);
+    const rimLight = new THREE.DirectionalLight(useDarkEnv ? 0x34d399 : 0x10b981, useDarkEnv ? 1.35 : 1.0);
     rimLight.position.set(0, 12, -13);
     rimLightRef.current = rimLight;
     scene.add(rimLight);
 
-    // Master Board Group
+    // Subtle floating contact shadow
+    const shadow = createContactShadowMesh(11.5, 8.5, useDarkEnv);
+    shadow.mesh.position.set(0, -2.5, 0);
+    scene.add(shadow.mesh);
+    shadowRef.current = shadow;
+
+    // Master Bare Board Group (ZERO mounted electronic components)
     const boardGroup = new THREE.Group();
     boardGroupRef.current = boardGroup;
     scene.add(boardGroup);
 
-    // Initial Textures
-    const initialTopTexture = createTopPcbTexture(
-      solderMask,
-      silkscreen,
-      surfaceFinish,
-      lengthNum,
-      widthNum,
-      layers,
+    const maskCfg = SOLDER_MASK_PALETTE[solderMask] || SOLDER_MASK_PALETTE.Green;
+
+    const initialTextures = createBarePcbTextureSet({
+      solderMaskHex: maskCfg.bgHex,
+      solderMaskId: solderMask,
+      isMatte: maskCfg.isMatte,
+      mode: isXRay ? "xray" : maskCfg.isBare ? "bare" : "normal",
+      surfaceFinish: finishId,
+      silkscreen: normalizeSilkscreen(silkscreen),
       material,
-      edgeConnector,
-      castellatedHoles,
-      false
-    );
+      layers: layerCount,
+      edgeConnector: hasEdgeFingers,
+      edgeConnectorSide: "bottom",
+      castellatedHoles: hasCastellated,
+      headerText: "FEITIAN ELECTRONIC TECH",
+      subText: `JOB: FT-${lengthNum}x${widthNum} • ${layers} • ${material}`,
+      specText: `${lengthNum}x${widthNum}x${thicknessNum}mm | ${surfaceFinish} | MASK: ${solderMask}`,
+      holeInsetRatioX: holeInsetX / dimX,
+      holeInsetRatioZ: holeInsetZ / dimZ,
+      holeRadiusRatio: holeRadius / dimX,
+    });
+    textureSetRef.current = initialTextures;
 
-    const initialBottomTexture = createBottomPcbTexture(
-      solderMask,
-      silkscreen,
-      surfaceFinish,
-      material,
-      false
-    );
-
-    const initialEdgeTexture = createEdgeTexture(layers);
-
-    // Top Face Material (color: 0xffffff so texture shines with 100% true vibrant color!)
     const topMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: initialTopTexture,
-      roughness: solderMask.includes("Matte") ? 0.55 : 0.22,
-      metalness: 0.08,
-      clearcoat: solderMask.includes("Matte") ? 0.05 : 0.6,
-      clearcoatRoughness: 0.12,
-      reflectivity: 0.65,
+      map: initialTextures.topMap,
+      metalnessMap: initialTextures.topMetalnessMap,
+      roughnessMap: initialTextures.topRoughnessMap,
+      bumpMap: initialTextures.topBumpMap,
+      bumpScale: 0.032,
+      metalness: 1.0,
+      roughness: 1.0,
+      clearcoat: maskCfg.isMatte ? 0.1 : 0.62,
+      clearcoatRoughness: maskCfg.isMatte ? 0.45 : 0.14,
+      envMapIntensity: useDarkEnv ? 1.25 : 1.05,
     });
     topMaterialRef.current = topMat;
 
-    // Bottom Face Material
     const bottomMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      map: initialBottomTexture,
-      roughness: 0.3,
-      metalness: material === "Aluminum" ? 0.8 : 0.1,
-      clearcoat: 0.45,
+      map: initialTextures.bottomMap,
+      metalnessMap: initialTextures.bottomMetalnessMap,
+      roughnessMap: initialTextures.bottomRoughnessMap,
+      bumpMap: initialTextures.bottomBumpMap,
+      bumpScale: 0.028,
+      metalness: 1.0,
+      roughness: 1.0,
+      clearcoat: material === "Aluminum" || material === "Copper Base" ? 0.25 : maskCfg.isMatte ? 0.1 : 0.56,
+      clearcoatRoughness: maskCfg.isMatte ? 0.45 : 0.16,
+      envMapIntensity: useDarkEnv ? 1.25 : 1.05,
     });
     bottomMaterialRef.current = bottomMat;
 
-    // Edge Cut Material
     const edgeMat = new THREE.MeshStandardMaterial({
-      map: initialEdgeTexture,
-      roughness: 0.65,
-      metalness: 0.35,
+      color: 0xffffff,
+      map: initialTextures.edgeMap,
+      roughness: 0.52,
+      metalness: 0.28,
     });
     edgeMaterialRef.current = edgeMat;
 
-    // 6-Material Box Array: [+X, -X, +Y (Top), -Y (Bottom), +Z, -Z]
-    const materialsArray = [edgeMat, edgeMat, topMat, bottomMat, edgeMat, edgeMat];
+    const metalDetailMat = new THREE.MeshStandardMaterial({
+      color: isXRay ? 0x00f0ff : getFinishMetalHex(finishId),
+      metalness: 0.96,
+      roughness: finishId === "enig" || finishId === "hard_gold" ? 0.14 : 0.24,
+      side: THREE.DoubleSide,
+    });
+    metalDetailMatRef.current = metalDetailMat;
 
-    // Board Substrate Mesh
-    const boardGeo = new THREE.BoxGeometry(dimX, dimY, dimZ);
-    const boardMesh = new THREE.Mesh(boardGeo, materialsArray);
+    // CNC-rounded board mesh with real drilled mounting holes
+    const boardGeo = createRoundedPcbGeometry(dimX, dimY, dimZ, holeInsetX, holeInsetZ, holeRadius);
+    const boardMesh = new THREE.Mesh(boardGeo, [topMat, bottomMat, edgeMat]);
+    boardMesh.visible = !isExploded;
     boardMeshRef.current = boardMesh;
     boardGroup.add(boardMesh);
 
-    // SMT Components Container
-    const compGroup = new THREE.Group();
-    compGroupRef.current = compGroup;
-    compGroup.position.y = dimY / 2;
-    boardGroup.add(compGroup);
-
-    // Component Materials
-    const icBodyMat = new THREE.MeshStandardMaterial({
-      color: 0x18181b,
-      roughness: 0.32,
-      metalness: 0.25,
-    });
-
-    const leadMat = new THREE.MeshStandardMaterial({
-      color: isGold ? 0xf59e0b : 0xe2e8f0,
-      roughness: 0.14,
-      metalness: 0.96,
-    });
-    padMaterialsRef.current = [leadMat];
-
-    // 1. Central BGA SoC Chip (with Heat Spreader Plate & Corner Index)
-    const bgaMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 2.4), icBodyMat);
-    bgaMesh.position.set(0, 0.11, 0);
-
-    const heatSpreader = new THREE.Mesh(
-      new THREE.BoxGeometry(1.9, 0.04, 1.9),
-      new THREE.MeshStandardMaterial({
-        color: 0x27272a,
-        roughness: 0.18,
-        metalness: 0.88,
-      })
+    // Physical bare-PCB metallic details group (corner plated barrels, optional gold fingers & castellations)
+    const detailGroup = new THREE.Group();
+    detailGroup.name = "bareMetalDetailsGroup";
+    detailGroup.visible = !isExploded;
+    detailGroup.add(
+      createCornerPlatedBarrels(dimX, dimY, dimZ, holeInsetX, holeInsetZ, holeRadius, metalDetailMat)
     );
-    heatSpreader.position.set(0, 0.12, 0);
-    bgaMesh.add(heatSpreader);
-
-    // Laser-etched chip text plate
-    const chipTextPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 0.01, 1.4),
-      new THREE.MeshStandardMaterial({
-        color: 0x3f3f46,
-        roughness: 0.3,
-        metalness: 0.7,
-      })
-    );
-    chipTextPlate.position.set(0, 0.145, 0);
-    bgaMesh.add(chipTextPlate);
-
-    // Golden Pin 1 dot
-    const pin1Dot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 0.02, 16),
-      leadMat
-    );
-    pin1Dot.position.set(-0.75, 0.14, -0.75);
-    bgaMesh.add(pin1Dot);
-
-    compGroup.add(bgaMesh);
-
-    // 2. SOIC-16 Flash Memory with individual silver stamped leads
-    const soicMesh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.18, 0.9), icBodyMat);
-    soicMesh.position.set(-2.5, 0.09, -1.6);
-    for (let p = 0; p < 8; p++) {
-      const zOff = -0.35 + p * 0.1;
-      const lead1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.05), leadMat);
-      lead1.position.set(-0.85, -0.05, zOff);
-      const lead2 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.05), leadMat);
-      lead2.position.set(0.85, -0.05, zOff);
-      soicMesh.add(lead1, lead2);
+    if (hasEdgeFingers) {
+      detailGroup.add(createGoldFingersGroup(dimX, dimY, dimZ, "bottom", metalDetailMat));
     }
-    compGroup.add(soicMesh);
-
-    // 3. Quartz Crystal Can
-    const oscMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.26, 0.55),
-      new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.12, metalness: 0.96 })
-    );
-    oscMesh.position.set(-2.2, 0.13, 1.4);
-    compGroup.add(oscMesh);
-
-    // 4. USB Type-C Receptacle (Stamped stainless steel shell)
-    const usbShell = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 0.55, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.95 })
-    );
-    usbShell.position.set(-dimX / 2 + 0.65, 0.28, 0);
-
-    // USB internal tongue
-    const usbTongue = new THREE.Mesh(
-      new THREE.BoxGeometry(0.5, 0.08, 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4 })
-    );
-    usbTongue.position.set(-0.45, 0, 0);
-    usbShell.add(usbTongue);
-    compGroup.add(usbShell);
-
-    // 5. Pulsing Status LED
-    const ledMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.2, 0.12, 0.14),
-      new THREE.MeshStandardMaterial({
-        color: 0x10b981,
-        emissive: 0x10b981,
-        emissiveIntensity: 1.4,
-        roughness: 0.2,
-      })
-    );
-    ledMesh.position.set(2.8, 0.06, 1.8);
-    compGroup.add(ledMesh);
-
-    // 6. Chip Passives (Two-tone Ceramic Capacitors & Black Resistors)
-    const capBodyMat = new THREE.MeshStandardMaterial({ color: 0xb48b61, roughness: 0.35 });
-    const capTermMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.9 });
-    const resBodyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3 });
-
-    for (let i = 0; i < 9; i++) {
-      const isCap = i % 2 === 0;
-      const partGroup = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.1, 0.18),
-        isCap ? capBodyMat : resBodyMat
-      );
-      const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.102, 0.182), capTermMat);
-      t1.position.x = -0.12;
-      const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.102, 0.182), capTermMat);
-      t2.position.x = 0.12;
-      partGroup.add(body, t1, t2);
-      partGroup.position.set(0.9 + (i % 3) * 0.5, 0.05, -1.2 + Math.floor(i / 3) * 0.45);
-      compGroup.add(partGroup);
+    if (hasCastellated) {
+      detailGroup.add(createCastellatedEdgesGroup(dimX, dimY, dimZ, metalDetailMat));
     }
+    detailGroupRef.current = detailGroup;
+    boardGroup.add(detailGroup);
 
-    // 7. Tactile Push-Button Microswitch (SW1)
-    const switchBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.22, 0.7),
-      new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.2, metalness: 0.85 })
+    // Exploded bare-PCB multi-layer stackup group
+    const stackupGroup = createExplodedStackupGroup(
+      dimX,
+      dimZ,
+      layerCount,
+      maskCfg.bgHex,
+      finishId,
+      material
     );
-    const switchButton = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.18, 0.1, 16),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3 })
-    );
-    switchButton.position.y = 0.14;
-    switchBase.add(switchButton);
-    switchBase.position.set(2.4, 0.11, -1.8);
-    compGroup.add(switchBase);
-
-    // 8. 3D Gold Fingers Along Edge if requested
-    const edgeFingersGroup = new THREE.Group();
-    edgeFingersRef.current = edgeFingersGroup;
-    edgeFingersGroup.visible = edgeConnector === "Yes";
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      roughness: 0.15,
-      metalness: 0.98,
-    });
-    for (let f = 0; f < 18; f++) {
-      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.12, dimY + 0.02, 0.45), goldMat);
-      finger.position.set(-2.5 + f * 0.3, 0, dimZ / 2 - 0.22);
-      edgeFingersGroup.add(finger);
-    }
-    boardGroup.add(edgeFingersGroup);
+    stackupGroup.visible = isExploded;
+    stackupGroupRef.current = stackupGroup;
+    boardGroup.add(stackupGroup);
 
     // Animation Loop
-    let clock = new THREE.Clock();
+    const clock = new THREE.Clock();
     const animate = () => {
       animFrameId.current = requestAnimationFrame(animate);
-      const delta = clock.getDelta();
+      const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
 
-      // Pulsing LED glow
-      ledMesh.material.emissiveIntensity = 0.8 + Math.sin(elapsed * 6) * 0.7;
-
-      if (autoRotate && !isDragging.current) {
-        rotTarget.current.y += delta * 0.42;
+      if (autoRotateRef.current && !isDragging.current) {
+        rotTarget.current.y += delta * 0.4;
       }
 
       currentRot.current.x += (rotTarget.current.x - currentRot.current.x) * 0.09;
@@ -1031,6 +468,7 @@ export default function PcbQuote3DViewer({
       if (boardGroupRef.current) {
         boardGroupRef.current.rotation.x = currentRot.current.x;
         boardGroupRef.current.rotation.y = currentRot.current.y;
+        boardGroupRef.current.position.y = Math.sin(elapsed * 1.4) * 0.07;
       }
 
       if (cameraRef.current) {
@@ -1047,6 +485,7 @@ export default function PcbQuote3DViewer({
       if (!mount || !rendererRef.current || !cameraRef.current) return;
       const newW = mount.clientWidth;
       const newH = mount.clientHeight;
+      if (!newW || !newH) return;
       cameraRef.current.aspect = newW / newH;
       cameraRef.current.updateProjectionMatrix();
       rendererRef.current.setSize(newW, newH);
@@ -1057,150 +496,213 @@ export default function PcbQuote3DViewer({
     return () => {
       if (animFrameId.current) cancelAnimationFrame(animFrameId.current);
       window.removeEventListener("resize", handleResize);
-      renderer.dispose();
-      boardGeo.dispose();
+      disposeGroupResources(detailGroupRef.current);
+      disposeGroupResources(stackupGroupRef.current);
+      boardMeshRef.current?.geometry.dispose();
+      textureSetRef.current?.dispose();
+      envRef.current?.dispose();
+      shadowRef.current?.dispose();
       topMat.dispose();
       bottomMat.dispose();
       edgeMat.dispose();
-      initialTopTexture.dispose();
-      initialBottomTexture.dispose();
-      initialEdgeTexture.dispose();
+      metalDetailMat.dispose();
+      renderer.dispose();
     };
   }, [isExpanded]);
 
-  // 2. LIVE REACTIVE CONFIGURATION UPDATER:
+  // 2. LIVE REACTIVE CONFIGURATION UPDATER
   useEffect(() => {
     if (
       !boardMeshRef.current ||
+      !boardGroupRef.current ||
       !topMaterialRef.current ||
       !bottomMaterialRef.current ||
-      !edgeMaterialRef.current
-    )
+      !edgeMaterialRef.current ||
+      !metalDetailMatRef.current
+    ) {
       return;
+    }
 
-    // Trigger synced visual badge
     setSyncedBadgeText(`${solderMask} • ${thicknessNum}mm • ${layers}`);
     const timer = setTimeout(() => setSyncedBadgeText(null), 1800);
 
     const maskCfg = SOLDER_MASK_PALETTE[solderMask] || SOLDER_MASK_PALETTE.Green;
 
-    // A. Re-generate Top Texture with new Solder Mask, Silkscreen, Pads, and Dimensions
-    const updatedTopTexture = createTopPcbTexture(
-      solderMask,
-      silkscreen,
-      surfaceFinish,
-      lengthNum,
-      widthNum,
-      layers,
+    // A. Regenerate synchronized PBR textures
+    const prevTextures = textureSetRef.current;
+    const nextTextures = createBarePcbTextureSet({
+      solderMaskHex: maskCfg.bgHex,
+      solderMaskId: solderMask,
+      isMatte: maskCfg.isMatte,
+      mode: isXRay ? "xray" : maskCfg.isBare ? "bare" : "normal",
+      surfaceFinish: finishId,
+      silkscreen: normalizeSilkscreen(silkscreen),
       material,
-      edgeConnector,
-      castellatedHoles,
-      isXRay
-    );
+      layers: layerCount,
+      edgeConnector: hasEdgeFingers,
+      edgeConnectorSide: "bottom",
+      castellatedHoles: hasCastellated,
+      headerText: "FEITIAN ELECTRONIC TECH",
+      subText: `JOB: FT-${lengthNum}x${widthNum} • ${layers} • ${material}`,
+      specText: `${lengthNum}x${widthNum}x${thicknessNum}mm | ${surfaceFinish} | MASK: ${solderMask}`,
+      holeInsetRatioX: holeInsetX / dimX,
+      holeInsetRatioZ: holeInsetZ / dimZ,
+      holeRadiusRatio: holeRadius / dimX,
+    });
+    textureSetRef.current = nextTextures;
 
-    const updatedBottomTexture = createBottomPcbTexture(
-      solderMask,
-      silkscreen,
-      surfaceFinish,
-      material,
-      isXRay
-    );
+    // B. Update PBR face materials
+    const applyFace = (mat: THREE.MeshPhysicalMaterial, isTop: boolean) => {
+      mat.map = isTop ? nextTextures.topMap : nextTextures.bottomMap;
+      mat.metalnessMap = isTop ? nextTextures.topMetalnessMap : nextTextures.bottomMetalnessMap;
+      mat.roughnessMap = isTop ? nextTextures.topRoughnessMap : nextTextures.bottomRoughnessMap;
+      mat.bumpMap = isTop ? nextTextures.topBumpMap : nextTextures.bottomBumpMap;
+      mat.bumpScale = maskCfg.isBare ? 0.038 : 0.032;
+      mat.transparent = isXRay;
+      mat.opacity = isXRay ? 0.85 : 1.0;
+      mat.clearcoat = isXRay
+        ? 0.25
+        : maskCfg.isBare
+        ? 0.08
+        : maskCfg.isMatte
+        ? 0.1
+        : isTop
+        ? 0.62
+        : 0.56;
+      mat.clearcoatRoughness = maskCfg.isMatte ? 0.45 : 0.14;
+      mat.needsUpdate = true;
+    };
 
-    const updatedEdgeTexture = createEdgeTexture(layers);
+    applyFace(topMaterialRef.current, true);
+    applyFace(bottomMaterialRef.current, false);
 
-    // B. Apply Shaders & Sheen
-    if (isXRay) {
-      topMaterialRef.current.color.setHex(0x00f0ff);
-      topMaterialRef.current.transparent = true;
-      topMaterialRef.current.opacity = 0.75;
-      topMaterialRef.current.roughness = 0.12;
-      topMaterialRef.current.metalness = 0.4;
-    } else {
-      topMaterialRef.current.color.setHex(0xffffff);
-      topMaterialRef.current.transparent = false;
-      topMaterialRef.current.opacity = 1.0;
-      topMaterialRef.current.roughness = maskCfg.isMatte ? 0.55 : 0.22;
-      topMaterialRef.current.clearcoat = maskCfg.isMatte ? 0.05 : 0.6;
-    }
-
-    topMaterialRef.current.map = updatedTopTexture;
-    topMaterialRef.current.needsUpdate = true;
-
-    bottomMaterialRef.current.map = updatedBottomTexture;
-    bottomMaterialRef.current.needsUpdate = true;
-
-    edgeMaterialRef.current.map = updatedEdgeTexture;
+    edgeMaterialRef.current.map = nextTextures.edgeMap;
+    edgeMaterialRef.current.roughness = isXRay ? 0.25 : 0.52;
     edgeMaterialRef.current.needsUpdate = true;
 
-    // C. Pad Lead Materials (ENIG Gold vs Silver vs OSP)
-    padMaterialsRef.current.forEach((mat) => {
-      mat.color.setHex(isGold ? 0xf59e0b : 0xe2e8f0);
-      mat.metalness = 0.95;
-      mat.roughness = isGold ? 0.15 : 0.12;
-      mat.needsUpdate = true;
-    });
+    metalDetailMatRef.current.color.setHex(isXRay ? 0x00f0ff : getFinishMetalHex(finishId));
+    metalDetailMatRef.current.roughness = finishId === "enig" || finishId === "hard_gold" ? 0.14 : 0.24;
+    metalDetailMatRef.current.needsUpdate = true;
 
-    // D. Re-create Board Geometry with Live Scaled Dimensions
+    prevTextures?.dispose();
+
+    // C. Rebuild rounded board geometry with live scaled dimensions
     boardMeshRef.current.geometry.dispose();
-    boardMeshRef.current.geometry = new THREE.BoxGeometry(dimX, dimY, dimZ);
+    boardMeshRef.current.geometry = createRoundedPcbGeometry(
+      dimX,
+      dimY,
+      dimZ,
+      holeInsetX,
+      holeInsetZ,
+      holeRadius
+    );
+    boardMeshRef.current.visible = !isExploded;
 
-    // E. Dynamic SMT Components Elevation & Exploded View Offset
-    if (compGroupRef.current) {
-      const explodedY = isExploded ? 1.4 : 0.0;
-      compGroupRef.current.position.y = dimY / 2 + explodedY;
-      compGroupRef.current.visible = !isXRay;
+    // D. Rebuild physical bare-PCB metallic details (plated barrels, gold fingers, castellations)
+    if (detailGroupRef.current) {
+      boardGroupRef.current.remove(detailGroupRef.current);
+      disposeGroupResources(detailGroupRef.current);
     }
+    const nextDetailGroup = new THREE.Group();
+    nextDetailGroup.name = "bareMetalDetailsGroup";
+    nextDetailGroup.visible = !isExploded;
+    nextDetailGroup.add(
+      createCornerPlatedBarrels(dimX, dimY, dimZ, holeInsetX, holeInsetZ, holeRadius, metalDetailMatRef.current)
+    );
+    if (hasEdgeFingers) {
+      nextDetailGroup.add(createGoldFingersGroup(dimX, dimY, dimZ, "bottom", metalDetailMatRef.current));
+    }
+    if (hasCastellated) {
+      nextDetailGroup.add(createCastellatedEdgesGroup(dimX, dimY, dimZ, metalDetailMatRef.current));
+    }
+    detailGroupRef.current = nextDetailGroup;
+    boardGroupRef.current.add(nextDetailGroup);
 
-    // F. Edge Connectors Visibility & Placement
-    if (edgeFingersRef.current) {
-      edgeFingersRef.current.visible = edgeConnector === "Yes";
-      edgeFingersRef.current.position.set(0, 0, dimZ / 2 - 0.22);
+    // E. Rebuild exploded bare-PCB multi-layer stackup group
+    if (stackupGroupRef.current) {
+      boardGroupRef.current.remove(stackupGroupRef.current);
+      disposeGroupResources(stackupGroupRef.current);
     }
+    const nextStackup = createExplodedStackupGroup(
+      dimX,
+      dimZ,
+      layerCount,
+      maskCfg.bgHex,
+      finishId,
+      material
+    );
+    nextStackup.visible = isExploded;
+    stackupGroupRef.current = nextStackup;
+    boardGroupRef.current.add(nextStackup);
 
     return () => clearTimeout(timer);
   }, [
     solderMask,
     silkscreen,
     surfaceFinish,
+    finishId,
     layers,
+    layerCount,
     material,
     lengthNum,
     widthNum,
     thicknessNum,
-    edgeConnector,
-    castellatedHoles,
+    hasEdgeFingers,
+    hasCastellated,
     isXRay,
     isExploded,
     dimX,
     dimY,
     dimZ,
-    isGold,
-    isDark,
+    holeInsetX,
+    holeInsetZ,
+    holeRadius,
+    isExpanded,
   ]);
 
-  // 3. Theme Light Adjustment
+  // 3. Theme Light & Studio Environment Adjustment
   useEffect(() => {
-    if (
-      !ambientLightRef.current ||
-      !keyLightRef.current ||
-      !rimLightRef.current ||
-      !fillLightRef.current
-    )
-      return;
-    if (isDark) {
-      ambientLightRef.current.intensity = 0.95;
-      keyLightRef.current.intensity = 2.0;
-      fillLightRef.current.intensity = 1.25;
-      rimLightRef.current.intensity = 1.6;
-      rimLightRef.current.color.setHex(0x10b981);
-    } else {
-      ambientLightRef.current.intensity = 1.45;
-      keyLightRef.current.intensity = 2.3;
-      fillLightRef.current.intensity = 1.15;
-      rimLightRef.current.intensity = 1.0;
-      rimLightRef.current.color.setHex(0x059669);
+    const useDarkEnv = isDark || isExpanded;
+    if (!rendererRef.current || !sceneRef.current) return;
+
+    const prevEnv = envRef.current;
+    const nextEnv = createStudioEnvironment(rendererRef.current, useDarkEnv);
+    envRef.current = nextEnv;
+    sceneRef.current.environment = nextEnv.envMap;
+    prevEnv?.dispose();
+
+    const prevShadow = shadowRef.current;
+    const nextShadow = createContactShadowMesh(11.5, 8.5, useDarkEnv);
+    nextShadow.mesh.position.set(0, -2.5, 0);
+    if (prevShadow) {
+      sceneRef.current.remove(prevShadow.mesh);
+      prevShadow.dispose();
     }
-  }, [isDark]);
+    sceneRef.current.add(nextShadow.mesh);
+    shadowRef.current = nextShadow;
+
+    if (
+      ambientLightRef.current &&
+      keyLightRef.current &&
+      rimLightRef.current &&
+      fillLightRef.current
+    ) {
+      ambientLightRef.current.intensity = useDarkEnv ? 0.48 : 0.6;
+      keyLightRef.current.intensity = useDarkEnv ? 1.75 : 1.9;
+      fillLightRef.current.intensity = 0.9;
+      rimLightRef.current.intensity = useDarkEnv ? 1.35 : 1.0;
+      rimLightRef.current.color.setHex(useDarkEnv ? 0x34d399 : 0x10b981);
+    }
+
+    if (topMaterialRef.current) {
+      topMaterialRef.current.envMapIntensity = useDarkEnv ? 1.25 : 1.05;
+      topMaterialRef.current.needsUpdate = true;
+    }
+    if (bottomMaterialRef.current) {
+      bottomMaterialRef.current.envMapIntensity = useDarkEnv ? 1.25 : 1.05;
+      bottomMaterialRef.current.needsUpdate = true;
+    }
+  }, [isDark, isExpanded]);
 
   // Touch & Mouse Drag handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1230,7 +732,7 @@ export default function PcbQuote3DViewer({
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
-    zoomTarget.current = Math.max(8.5, Math.min(24, zoomTarget.current + e.deltaY * 0.008));
+    zoomTarget.current = Math.max(8.0, Math.min(24, zoomTarget.current + e.deltaY * 0.008));
   };
 
   return (
@@ -1249,7 +751,6 @@ export default function PcbQuote3DViewer({
               Interactive 3D PCB
             </span>
 
-            {/* Synced Badge */}
             {syncedBadgeText ? (
               <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider bg-emerald-500 text-white rounded-full px-1.5 py-0.5 animate-in zoom-in-50 duration-150 shrink-0">
                 <Check className="size-2.5 stroke-[3]" />
@@ -1262,7 +763,6 @@ export default function PcbQuote3DViewer({
             )}
           </div>
 
-          {/* Quick Action Toolbar with Prominent Fullscreen Button */}
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -1287,7 +787,6 @@ export default function PcbQuote3DViewer({
               <span>{isFlipped ? "Bottom" : "Top"}</span>
             </button>
 
-            {/* Prominent Fullscreen Button */}
             <button
               type="button"
               onClick={() => setIsExpanded(true)}
@@ -1352,13 +851,13 @@ export default function PcbQuote3DViewer({
           <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1.5 text-[9px] text-gray-500 dark:text-slate-400 pointer-events-none">
             <span className="flex items-center gap-1 bg-white/85 dark:bg-slate-900/85 px-1.5 py-0.5 rounded backdrop-blur-sm border border-gray-200/60 dark:border-slate-800/60 font-mono">
               <span className="text-emerald-600 dark:text-emerald-400 font-bold">{surfaceFinish}</span>
-              {edgeConnector === "Yes" && <span className="text-amber-500">• Gold Fingers</span>}
-              {castellatedHoles === "Yes" && <span className="text-emerald-500">• Castellated</span>}
+              {hasEdgeFingers && <span className="text-amber-500">• Gold Fingers</span>}
+              {hasCastellated && <span className="text-emerald-500">• Castellated</span>}
             </span>
           </div>
         </div>
 
-        {/* Sub-toolbar: X-Ray, Explode, Reset */}
+        {/* Sub-toolbar: X-Ray, Explode Layers, Reset */}
         <div className="px-3 py-2 border-t border-gray-100 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-900/70 flex items-center justify-between text-[11px]">
           <div className="flex items-center gap-1.5">
             <button
@@ -1384,7 +883,7 @@ export default function PcbQuote3DViewer({
               }`}
             >
               <Layers3 className="size-2.5" />
-              <span>Explode</span>
+              <span>Layers</span>
             </button>
 
             <button
@@ -1495,7 +994,7 @@ export default function PcbQuote3DViewer({
                 }`}
               >
                 <Layers3 className="size-3.5" />
-                <span>Explode SMT</span>
+                <span>Explode Layers</span>
               </button>
 
               <button
@@ -1605,7 +1104,7 @@ export default function PcbQuote3DViewer({
             <div className="absolute bottom-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
               <div className="flex items-center gap-2 bg-slate-900/85 px-3 py-1.5 rounded-xl border border-slate-800 text-xs font-mono text-slate-300 backdrop-blur-md">
                 <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>360° Drag Orbit • Wheel Zoom • Right-click Pan</span>
+                <span>360° Drag Orbit • Wheel Zoom • Bare PCB PBR</span>
               </div>
 
               <div className="flex items-center gap-2 bg-slate-900/85 px-3 py-1.5 rounded-xl border border-slate-800 text-xs font-mono text-slate-400 backdrop-blur-md">

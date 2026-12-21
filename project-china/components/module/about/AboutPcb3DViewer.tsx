@@ -1,20 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
+  Cpu,
+  FlipHorizontal2,
+  Maximize2,
+  Minimize2,
   RotateCw,
   ZoomIn,
   ZoomOut,
-  Layers,
-  Sparkles,
-  Cpu,
-  ShieldCheck,
-  Check,
-  Maximize2,
-  Minimize2,
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
+import {
+  BarePcbTextureSet,
+  StudioEnvironmentHandle,
+  createBarePcbTextureSet,
+  createContactShadowMesh,
+  createCornerPlatedBarrels,
+  createGoldFingersGroup,
+  createRoundedPcbGeometry,
+  createStudioEnvironment,
+  disposeGroupResources,
+  getFinishMetalHex,
+} from "@/lib/pcb-3d-engine";
 
 export interface SolderColor {
   id: string;
@@ -31,76 +40,11 @@ const COLOR_PRESETS: SolderColor[] = [
   { id: "white", name: "White", hex: "#e5e7eb", threeColor: 0xe5e7eb },
 ];
 
-function generateTexture(colorHex: string, mode: "assembled" | "bare" | "xray"): THREE.CanvasTexture {
-  if (typeof document === "undefined") {
-    return new THREE.CanvasTexture({} as HTMLCanvasElement);
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 680;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return new THREE.CanvasTexture(canvas);
-
-  const w = canvas.width;
-  const h = canvas.height;
-
-  // Background
-  if (mode === "xray") {
-    ctx.fillStyle = "#020f17";
-    ctx.fillRect(0, 0, w, h);
-  } else if (mode === "bare") {
-    ctx.fillStyle = "#a87138"; // FR4 Fiberglass
-    ctx.fillRect(0, 0, w, h);
-  } else {
-    ctx.fillStyle = colorHex;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  // Fiberglass weave
-  ctx.fillStyle = "rgba(255, 255, 255, 0.02)";
-  for (let x = 0; x < w; x += 10) ctx.fillRect(x, 0, 5, h);
-  for (let y = 0; y < h; y += 10) ctx.fillRect(0, y, w, 5);
-
-  // Copper / Gold Traces
-  ctx.strokeStyle = mode === "xray" ? "rgba(34, 211, 238, 0.85)" : "#e6b450";
-  ctx.lineWidth = mode === "xray" ? 3 : 2;
-  ctx.shadowColor = mode === "xray" ? "#06b6d4" : "rgba(0,0,0,0.4)";
-  ctx.shadowBlur = mode === "xray" ? 6 : 2;
-
-  // Circuit Bus Lines
-  for (let i = 0; i < 9; i++) {
-    ctx.beginPath();
-    const y = 80 + i * 55;
-    ctx.moveTo(60, y);
-    ctx.lineTo(340, y);
-    ctx.lineTo(440, y + (i % 2 === 0 ? 30 : -30));
-    ctx.lineTo(680, y + (i % 2 === 0 ? 30 : -30));
-    ctx.lineTo(760, y);
-    ctx.lineTo(960, y);
-    ctx.stroke();
-  }
-
-  // Silkscreen Text & Markings
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = mode === "xray" ? "#22d3ee" : "#ffffff";
-  ctx.font = "bold 22px monospace";
-  ctx.fillText("FT PCB • PRECISION MANUFACTURING", 70, 50);
-
-  ctx.font = "14px monospace";
-  ctx.fillText("IATF 16949 / ISO 9001 / IPC-A-600 CLASS 3", 70, 72);
-  ctx.fillText("2L-30L MULTI-LAYER PRECISION CORE • 100K M²/MO", 70, 92);
-
-  // Gold Edge Pads
-  ctx.fillStyle = mode === "xray" ? "#38bdf8" : "#f59e0b";
-  for (let x = 70; x < 950; x += 28) {
-    ctx.fillRect(x, h - 38, 16, 26);
-    ctx.fillRect(x, 12, 16, 24);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 8;
-  return texture;
-}
+const PCB_W = 8.8;
+const PCB_H = 0.22;
+const PCB_D = 5.8;
+const HOLE_INSET = 0.48;
+const HOLE_RADIUS = 0.2;
 
 export default function AboutPcb3DViewer({
   className = "",
@@ -114,8 +58,9 @@ export default function AboutPcb3DViewer({
 
   const mountRef = useRef<HTMLDivElement>(null);
   const [currentColor, setCurrentColor] = useState(initialColor);
-  const [mode, setMode] = useState<"assembled" | "bare" | "xray">("assembled");
+  const [mode, setMode] = useState<"normal" | "bare" | "xray">("normal");
   const [isRotating, setIsRotating] = useState(true);
+  const [isFlipped, setIsFlipped] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // References for Three.js objects
@@ -123,12 +68,27 @@ export default function AboutPcb3DViewer({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const pcbGroupRef = useRef<THREE.Group | null>(null);
-  const boardMeshRef = useRef<THREE.Mesh | null>(null);
-  const componentsGroupRef = useRef<THREE.Group | null>(null);
+  const topMatRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
+  const bottomMatRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
+  const edgeMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const metalDetailMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const textureSetRef = useRef<BarePcbTextureSet | null>(null);
+  const envRef = useRef<StudioEnvironmentHandle | null>(null);
+  const shadowRef = useRef<{ mesh: THREE.Mesh; dispose: () => void } | null>(null);
 
-  // Drag interaction state
+  // Ref mirror to prevent stale closure inside animation loop
+  const isRotatingRef = useRef(isRotating);
+  useEffect(() => {
+    isRotatingRef.current = isRotating;
+  }, [isRotating]);
+
+  // Smooth damped orbit & zoom refs
   const isDraggingRef = useRef(false);
   const prevMouseRef = useRef({ x: 0, y: 0 });
+  const rotTargetRef = useRef({ x: 0.5, y: -0.4 });
+  const currentRotRef = useRef({ x: 0.5, y: -0.4 });
+  const zoomTargetRef = useRef(12.2);
+  const currentZoomRef = useRef(12.2);
 
   const activeColor =
     COLOR_PRESETS.find((c) => c.id === currentColor) || COLOR_PRESETS[0];
@@ -137,256 +97,326 @@ export default function AboutPcb3DViewer({
     const container = mountRef.current;
     if (!container) return;
 
+    const width = container.clientWidth || 640;
+    const height = container.clientHeight || 480;
+
     // 1. Scene
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
     // 2. Camera
-    const camera = new THREE.PerspectiveCamera(
-      45,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      1000
-    );
-    camera.position.set(0, 7, 12);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(0, 0, currentZoomRef.current);
     cameraRef.current = camera;
 
     // 3. Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+    renderer.setSize(width, height);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.18;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.replaceChildren(renderer.domElement);
     rendererRef.current = renderer;
 
-    // 4. Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
+    // 4. Studio Environment Reflections
+    const env = createStudioEnvironment(renderer, true);
+    envRef.current = env;
+    scene.environment = env.envMap;
+
+    // 5. Studio Lighting Rig
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     scene.add(ambientLight);
 
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 2.0);
-    dirLight1.position.set(8, 12, 10);
-    dirLight1.castShadow = true;
-    scene.add(dirLight1);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.7);
+    keyLight.position.set(8, 12, 10);
+    scene.add(keyLight);
 
-    const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 1.0);
-    dirLight2.position.set(-8, -4, -6);
-    scene.add(dirLight2);
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    fillLight.position.set(-10, -4, 8);
+    scene.add(fillLight);
 
-    // 5. Main PCB Group
+    const rimLight = new THREE.DirectionalLight(0x34d399, 1.25);
+    rimLight.position.set(0, 9, -12);
+    scene.add(rimLight);
+
+    // Floating studio contact shadow
+    const shadow = createContactShadowMesh(11.5, 8.0, true);
+    shadow.mesh.position.set(0, -2.5, 0);
+    scene.add(shadow.mesh);
+    shadowRef.current = shadow;
+
+    // 6. Main Bare PCB Group (ZERO mounted electronic components)
     const pcbGroup = new THREE.Group();
     pcbGroupRef.current = pcbGroup;
     scene.add(pcbGroup);
 
-    // 6. Board Substrate Mesh
-    const boardGeo = new THREE.BoxGeometry(8, 0.22, 5.2);
-    const canvasTex = generateTexture(activeColor.hex, mode);
-
-    const boardMat = new THREE.MeshStandardMaterial({
-      map: canvasTex,
-      roughness: mode === "xray" ? 0.1 : 0.45,
-      metalness: mode === "xray" ? 0.8 : 0.25,
-      transparent: mode === "xray",
-      opacity: mode === "xray" ? 0.45 : 1.0,
+    const textures = createBarePcbTextureSet({
+      solderMaskHex: activeColor.hex,
+      solderMaskId: activeColor.id,
+      isMatte: activeColor.id === "black",
+      mode,
+      surfaceFinish: "enig",
+      silkscreen: "White",
+      material: "FR-4",
+      layers: 6,
+      edgeConnector: true,
+      edgeConnectorSide: "bottom",
+      headerText: "FT PCB • PRECISION MANUFACTURING",
+      subText: "IATF 16949 / ISO 9001 / IPC-A-600 CLASS 3",
+      specText: "2L-32L MULTI-LAYER PRECISION CORE • 100K M²/MO",
+      holeInsetRatioX: HOLE_INSET / PCB_W,
+      holeInsetRatioZ: HOLE_INSET / PCB_D,
+      holeRadiusRatio: HOLE_RADIUS / PCB_W,
     });
+    textureSetRef.current = textures;
 
-    const boardMesh = new THREE.Mesh(boardGeo, boardMat);
-    boardMesh.castShadow = true;
-    boardMesh.receiveShadow = true;
-    boardMeshRef.current = boardMesh;
+    const topMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: textures.topMap,
+      metalnessMap: textures.topMetalnessMap,
+      roughnessMap: textures.topRoughnessMap,
+      bumpMap: textures.topBumpMap,
+      bumpScale: 0.032,
+      metalness: 1.0,
+      roughness: 1.0,
+      clearcoat: activeColor.id === "black" ? 0.12 : 0.62,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.25,
+    });
+    topMatRef.current = topMat;
+
+    const bottomMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: textures.bottomMap,
+      metalnessMap: textures.bottomMetalnessMap,
+      roughnessMap: textures.bottomRoughnessMap,
+      bumpMap: textures.bottomBumpMap,
+      bumpScale: 0.028,
+      metalness: 1.0,
+      roughness: 1.0,
+      clearcoat: activeColor.id === "black" ? 0.12 : 0.56,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 1.25,
+    });
+    bottomMatRef.current = bottomMat;
+
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.edgeMap,
+      roughness: 0.5,
+      metalness: 0.28,
+    });
+    edgeMatRef.current = edgeMat;
+
+    const boardGeo = createRoundedPcbGeometry(
+      PCB_W,
+      PCB_H,
+      PCB_D,
+      HOLE_INSET,
+      HOLE_INSET,
+      HOLE_RADIUS
+    );
+    const boardMesh = new THREE.Mesh(boardGeo, [topMat, bottomMat, edgeMat]);
     pcbGroup.add(boardMesh);
 
-    // 7. SMT Electronic Components Group
-    const compGroup = new THREE.Group();
-    componentsGroupRef.current = compGroup;
-    pcbGroup.add(compGroup);
-
-    // Main Processor (SoC / BGA)
-    const socGeo = new THREE.BoxGeometry(2.0, 0.25, 2.0);
-    const socMat = new THREE.MeshStandardMaterial({
-      color: 0x181a1f,
-      roughness: 0.2,
-      metalness: 0.8,
+    // Physical Bare-PCB Metallic Features (plated corner barrels + bottom gold edge fingers)
+    const metalDetailMat = new THREE.MeshStandardMaterial({
+      color: getFinishMetalHex("enig"),
+      metalness: 0.96,
+      roughness: 0.14,
+      side: THREE.DoubleSide,
     });
-    const socMesh = new THREE.Mesh(socGeo, socMat);
-    socMesh.position.set(0, 0.22, 0);
-    socMesh.castShadow = true;
-    compGroup.add(socMesh);
+    metalDetailMatRef.current = metalDetailMat;
 
-    // SoC Die Heatspreader (Mirror Silver/Gold)
-    const dieGeo = new THREE.BoxGeometry(1.2, 0.05, 1.2);
-    const dieMat = new THREE.MeshStandardMaterial({
-      color: 0xd4af37,
-      roughness: 0.1,
-      metalness: 0.95,
-    });
-    const dieMesh = new THREE.Mesh(dieGeo, dieMat);
-    dieMesh.position.set(0, 0.36, 0);
-    compGroup.add(dieMesh);
+    const barrels = createCornerPlatedBarrels(
+      PCB_W,
+      PCB_H,
+      PCB_D,
+      HOLE_INSET,
+      HOLE_INSET,
+      HOLE_RADIUS,
+      metalDetailMat
+    );
+    pcbGroup.add(barrels);
 
-    // Flash Memory Chip (QFP)
-    const flashGeo = new THREE.BoxGeometry(1.4, 0.18, 0.9);
-    const flashMat = new THREE.MeshStandardMaterial({
-      color: 0x1f242d,
-      roughness: 0.35,
-      metalness: 0.6,
-    });
-    const flashMesh = new THREE.Mesh(flashGeo, flashMat);
-    flashMesh.position.set(-2.4, 0.18, 1.2);
-    compGroup.add(flashMesh);
+    const goldFingers = createGoldFingersGroup(PCB_W, PCB_H, PCB_D, "bottom", metalDetailMat);
+    pcbGroup.add(goldFingers);
 
-    // Crystal Oscillator
-    const oscGeo = new THREE.BoxGeometry(0.7, 0.15, 0.5);
-    const oscMat = new THREE.MeshStandardMaterial({
-      color: 0xc0c5ce,
-      roughness: 0.1,
-      metalness: 0.9,
-    });
-    const oscMesh = new THREE.Mesh(oscGeo, oscMat);
-    oscMesh.position.set(2.4, 0.16, -1.2);
-    compGroup.add(oscMesh);
-
-    // USB-C Connector Receptacle
-    const usbGeo = new THREE.BoxGeometry(1.3, 0.45, 1.1);
-    const usbMat = new THREE.MeshStandardMaterial({
-      color: 0xd1d5db,
-      roughness: 0.15,
-      metalness: 0.85,
-    });
-    const usbMesh = new THREE.Mesh(usbGeo, usbMat);
-    usbMesh.position.set(3.8, 0.28, 0);
-    compGroup.add(usbMesh);
-
-    // Discrete Resistors & Capacitors (SMD 0603/0805)
-    const smdMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4252,
-      roughness: 0.3,
-      metalness: 0.4,
-    });
-    const smdGeo = new THREE.BoxGeometry(0.2, 0.1, 0.12);
-
-    for (let i = 0; i < 28; i++) {
-      const smd = new THREE.Mesh(smdGeo, smdMat);
-      const angle = (i / 28) * Math.PI * 2;
-      const radius = 1.6 + (i % 3) * 0.4;
-      smd.position.set(
-        Math.cos(angle) * radius,
-        0.14,
-        Math.sin(angle) * radius
-      );
-      smd.rotation.y = angle;
-      compGroup.add(smd);
-    }
-
-    // Through-Hole Electrolytic Capacitors (Cylinders)
-    const capGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.8, 24);
-    const capMat = new THREE.MeshStandardMaterial({
-      color: 0x1e3a8a,
-      roughness: 0.25,
-      metalness: 0.7,
-    });
-
-    const cap1 = new THREE.Mesh(capGeo, capMat);
-    cap1.position.set(-2.6, 0.48, -1.4);
-    compGroup.add(cap1);
-
-    const cap2 = new THREE.Mesh(capGeo, capMat);
-    cap2.position.set(-1.7, 0.48, -1.4);
-    compGroup.add(cap2);
-
-    // 8. Animation Loop
+    // 7. Smooth Damped Animation Loop
     let animId: number;
-    let clock = new THREE.Clock();
+    const clock = new THREE.Clock();
 
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      const delta = clock.getDelta();
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
 
-      if (isRotating && pcbGroupRef.current && !isDraggingRef.current) {
-        pcbGroupRef.current.rotation.y += delta * 0.45;
+      if (isRotatingRef.current && !isDraggingRef.current) {
+        rotTargetRef.current.y += delta * 0.42;
+      }
+
+      currentRotRef.current.x += (rotTargetRef.current.x - currentRotRef.current.x) * 0.08;
+      currentRotRef.current.y += (rotTargetRef.current.y - currentRotRef.current.y) * 0.08;
+      currentZoomRef.current += (zoomTargetRef.current - currentZoomRef.current) * 0.1;
+
+      if (pcbGroupRef.current) {
+        pcbGroupRef.current.rotation.x = currentRotRef.current.x;
+        pcbGroupRef.current.rotation.y = currentRotRef.current.y;
+        pcbGroupRef.current.position.y = Math.sin(elapsed * 1.35) * 0.08;
+      }
+
+      if (cameraRef.current) {
+        cameraRef.current.position.z = currentZoomRef.current;
       }
 
       renderer.render(scene, camera);
     };
     animate();
 
-    // 9. Resize Observer
+    // 8. Resize Listener
     const handleResize = () => {
-      if (!container) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      if (!container || !rendererRef.current || !cameraRef.current) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h) return;
+      cameraRef.current.aspect = w / h;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(w, h);
     };
     window.addEventListener("resize", handleResize);
 
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener("resize", handleResize);
+      disposeGroupResources(pcbGroup);
+      textureSetRef.current?.dispose();
+      envRef.current?.dispose();
+      shadowRef.current?.dispose();
+      topMat.dispose();
+      bottomMat.dispose();
+      edgeMat.dispose();
+      metalDetailMat.dispose();
       renderer.dispose();
-      boardGeo.dispose();
-      boardMat.dispose();
     };
   }, []);
 
-  // Update texture when color or mode changes
+  // Re-trigger resize when toggling fullscreen
   useEffect(() => {
-    if (!boardMeshRef.current) return;
-    const canvasTex = generateTexture(activeColor.hex, mode);
+    const timer = setTimeout(() => {
+      const container = mountRef.current;
+      if (!container || !rendererRef.current || !cameraRef.current) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (!w || !h) return;
+      cameraRef.current.aspect = w / h;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(w, h);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isFullscreen]);
 
-    const mat = boardMeshRef.current.material as THREE.MeshStandardMaterial;
-    mat.map = canvasTex;
-    mat.needsUpdate = true;
+  // Update PBR textures when color or mode changes
+  useEffect(() => {
+    if (!topMatRef.current || !bottomMatRef.current || !edgeMatRef.current) return;
 
-    if (mode === "xray") {
-      mat.transparent = true;
-      mat.opacity = 0.45;
-      mat.roughness = 0.1;
-      mat.metalness = 0.8;
-      if (componentsGroupRef.current) componentsGroupRef.current.visible = true;
-    } else if (mode === "bare") {
-      mat.transparent = false;
-      mat.opacity = 1.0;
-      mat.roughness = 0.6;
-      mat.metalness = 0.2;
-      if (componentsGroupRef.current) componentsGroupRef.current.visible = false;
-    } else {
-      mat.transparent = false;
-      mat.opacity = 1.0;
-      mat.roughness = 0.45;
-      mat.metalness = 0.25;
-      if (componentsGroupRef.current) componentsGroupRef.current.visible = true;
+    const prevTextures = textureSetRef.current;
+    const nextTextures = createBarePcbTextureSet({
+      solderMaskHex: activeColor.hex,
+      solderMaskId: activeColor.id,
+      isMatte: activeColor.id === "black",
+      mode,
+      surfaceFinish: "enig",
+      silkscreen: "White",
+      material: "FR-4",
+      layers: 6,
+      edgeConnector: true,
+      edgeConnectorSide: "bottom",
+      headerText: "FT PCB • PRECISION MANUFACTURING",
+      subText: "IATF 16949 / ISO 9001 / IPC-A-600 CLASS 3",
+      specText: "2L-32L MULTI-LAYER PRECISION CORE • 100K M²/MO",
+      holeInsetRatioX: HOLE_INSET / PCB_W,
+      holeInsetRatioZ: HOLE_INSET / PCB_D,
+      holeRadiusRatio: HOLE_RADIUS / PCB_W,
+    });
+    textureSetRef.current = nextTextures;
+
+    const isXRay = mode === "xray";
+    const isBare = mode === "bare";
+
+    const applyFace = (mat: THREE.MeshPhysicalMaterial, isTop: boolean) => {
+      mat.map = isTop ? nextTextures.topMap : nextTextures.bottomMap;
+      mat.metalnessMap = isTop ? nextTextures.topMetalnessMap : nextTextures.bottomMetalnessMap;
+      mat.roughnessMap = isTop ? nextTextures.topRoughnessMap : nextTextures.bottomRoughnessMap;
+      mat.bumpMap = isTop ? nextTextures.topBumpMap : nextTextures.bottomBumpMap;
+      mat.bumpScale = isBare ? 0.038 : 0.032;
+      mat.transparent = isXRay;
+      mat.opacity = isXRay ? 0.85 : 1.0;
+      mat.clearcoat = isXRay ? 0.25 : isBare ? 0.08 : activeColor.id === "black" ? 0.12 : 0.62;
+      mat.clearcoatRoughness = isBare ? 0.45 : activeColor.id === "black" ? 0.45 : 0.14;
+      mat.needsUpdate = true;
+    };
+
+    applyFace(topMatRef.current, true);
+    applyFace(bottomMatRef.current, false);
+
+    edgeMatRef.current.map = nextTextures.edgeMap;
+    edgeMatRef.current.roughness = isXRay ? 0.25 : 0.5;
+    edgeMatRef.current.needsUpdate = true;
+
+    if (metalDetailMatRef.current) {
+      metalDetailMatRef.current.color.setHex(isXRay ? 0x00f0ff : getFinishMetalHex("enig"));
+      metalDetailMatRef.current.needsUpdate = true;
     }
-  }, [currentColor, mode]);
 
-  // Mouse drag handlers
-  const handleMouseDown = (e: React.MouseEvent) => {
+    prevTextures?.dispose();
+  }, [activeColor, mode]);
+
+  // Pointer drag handlers
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     isDraggingRef.current = true;
     prevMouseRef.current = { x: e.clientX, y: e.clientY };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDraggingRef.current || !pcbGroupRef.current) return;
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
     const deltaX = e.clientX - prevMouseRef.current.x;
     const deltaY = e.clientY - prevMouseRef.current.y;
-    pcbGroupRef.current.rotation.y += deltaX * 0.008;
-    pcbGroupRef.current.rotation.x += deltaY * 0.008;
+    rotTargetRef.current.y += deltaX * 0.008;
+    rotTargetRef.current.x = Math.max(-3.14, Math.min(3.14, rotTargetRef.current.x + deltaY * 0.008));
     prevMouseRef.current = { x: e.clientX, y: e.clientY };
   };
 
-  const handleMouseUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     isDraggingRef.current = false;
+    try {
+      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    zoomTargetRef.current = Math.max(7.2, Math.min(20, zoomTargetRef.current + e.deltaY * 0.008));
   };
 
   const handleZoom = (direction: "in" | "out") => {
-    if (!cameraRef.current) return;
     const delta = direction === "in" ? -1.5 : 1.5;
-    cameraRef.current.position.z = Math.max(
-      6,
-      Math.min(20, cameraRef.current.position.z + delta)
-    );
+    zoomTargetRef.current = Math.max(7.2, Math.min(20, zoomTargetRef.current + delta));
+  };
+
+  const handleFlip = () => {
+    setIsFlipped((prev) => {
+      const next = !prev;
+      rotTargetRef.current.x = next ? -2.62 : 0.5;
+      return next;
+    });
   };
 
   return (
@@ -396,13 +426,16 @@ export default function AboutPcb3DViewer({
           ? "fixed inset-0 z-50 rounded-none border-none"
           : "min-h-[460px] sm:min-h-[520px]"
       } ${className}`}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
     >
       {/* 3D Canvas Mount Point */}
-      <div ref={mountRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
+      <div
+        ref={mountRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onWheel={handleWheel}
+        className="absolute inset-0 cursor-grab active:cursor-grabbing touch-none"
+      />
 
       {/* Top HUD Header */}
       <div className="absolute top-2.5 sm:top-4 left-2.5 sm:left-4 right-2.5 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
@@ -419,6 +452,17 @@ export default function AboutPcb3DViewer({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+          {/* Flip Top/Bottom */}
+          <button
+            type="button"
+            onClick={handleFlip}
+            title={isZh ? "翻转正反面" : isFlipped ? "Flip to Top Side" : "Flip to Bottom Side"}
+            className="h-7 sm:h-8 px-2 rounded-lg sm:rounded-xl bg-black/60 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 flex items-center gap-1 text-[10px] font-bold backdrop-blur-md transition cursor-pointer"
+          >
+            <FlipHorizontal2 className="size-3 sm:size-3.5" />
+            <span className="hidden sm:inline">{isFlipped ? (isZh ? "背面" : "Bottom") : isZh ? "正面" : "Top"}</span>
+          </button>
+
           {/* Rotation Toggle */}
           <button
             type="button"
@@ -485,14 +529,14 @@ export default function AboutPcb3DViewer({
         <div className="flex items-center gap-1 bg-black/70 backdrop-blur-md p-1 rounded-xl sm:rounded-2xl border border-white/10 shadow-lg pointer-events-auto overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => setMode("assembled")}
+            onClick={() => setMode("normal")}
             className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-[10.5px] sm:text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-              mode === "assembled"
+              mode === "normal"
                 ? "bg-emerald-600 text-white shadow-xs"
                 : "text-slate-300 hover:text-white"
             }`}
           >
-            {isZh ? "PCBA 贴片" : "PCBA Assembled"}
+            {isZh ? "成品裸板" : "Finished PCB"}
           </button>
           <button
             type="button"
@@ -503,7 +547,7 @@ export default function AboutPcb3DViewer({
                 : "text-slate-300 hover:text-white"
             }`}
           >
-            {isZh ? "FR4 裸板" : "Bare FR4 PCB"}
+            {isZh ? "裸板铜箔" : "Raw Copper"}
           </button>
           <button
             type="button"
@@ -542,7 +586,7 @@ export default function AboutPcb3DViewer({
 
       {/* Drag & Rotate Prompt Hint */}
       <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-        <span className="text-[10px] font-mono text-slate-400 bg-black/60 px-2.5 py-1 rounded-full border border-white/10 backdrop-blur-xs">
+        <span className="text-[10px] font-mono text-slate-400 bg-black/60 px-2.5 py-1 rounded-full border border-white/10 backdrop-blur-xs whitespace-nowrap">
           {isZh
             ? "按住鼠标左键拖拽旋转 3D 板 • 滚轮缩放"
             : "Click & Drag to rotate 3D board • Scroll to zoom"}

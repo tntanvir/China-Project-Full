@@ -46,5 +46,13 @@ router.post("/engineering-guides", fileUploader.upload.single("image"), AdminCon
 router.patch("/engineering-guides/:id", fileUploader.upload.single("image"), AdminController.updateEngineeringGuide);
 router.delete("/engineering-guides/:id", AdminController.deleteEngineeringGuide);
 router.post("/engineering-guides/reset", AdminController.resetEngineeringGuides);
+router.get("/site-videos", AdminController.getSiteVideos);
+router.post("/site-videos", AdminController.createSiteVideo);
+router.patch("/site-videos/:id", AdminController.updateSiteVideo);
+router.delete("/site-videos/:id", AdminController.deleteSiteVideo);
+router.post("/site-videos/reset", AdminController.resetSiteVideos);
+router.get("/homepage-content", AdminController.getHomepageContent);
+router.put("/homepage-content", AdminController.updateHomepageContent);
+router.post("/homepage-content/reset", AdminController.resetHomepageContent);
 
 export const adminRoutes = router;

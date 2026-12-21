@@ -38,6 +38,18 @@ router.get(
     ProductController.getEngineeringGuides
 );
 
+// Public Site YouTube Videos (Managed from Admin Dashboard)
+router.get(
+    "/site-videos",
+    ProductController.getSiteVideos
+);
+
+// Public Homepage CMS Content (Managed from Admin Dashboard)
+router.get(
+    "/homepage-content",
+    ProductController.getHomepageContent
+);
+
 // Get Single Product by ID (Public)
 router.get(
     "/:id",

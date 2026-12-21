@@ -2,38 +2,43 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Award,
-  BadgeCheck,
   Building2,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   Cpu,
-  Factory,
+  Download,
   Mail,
-  MessageCircle,
   Microscope,
   Phone,
-  Quote,
+  Play,
   ShieldCheck,
-  ShoppingCart,
-  Sparkles,
-  Star,
   Truck,
-  UploadCloud,
   Zap,
-  Download,
 } from "lucide-react";
 import { ProductCard } from "@/app/(commonLayout)/products/ProductCard";
 import { useDictionary } from "@/components/providers/language-provider";
-import { getPcbYoutubeEmbedUrl } from "@/lib/youtube-videos";
+import {
+  DEFAULT_SITE_VIDEOS,
+  resolveSiteVideo,
+  toYoutubeEmbedUrl,
+  type SiteVideoItem,
+} from "@/lib/youtube-videos";
+import { VideosService } from "@/services/videos.service";
 import type { IProduct } from "@/services/product.service";
 import type { IPage } from "@/services/page.service";
 import { GerberService } from "@/services/gerber.service";
 import { GuidesService } from "@/services/guides.service";
+import { HomepageService } from "@/services/homepage.service";
+import {
+  DEFAULT_HOMEPAGE_CONTENT,
+  type HomepageContentConfig,
+} from "@/lib/homepage-content";
 import {
   DEFAULT_ENGINEERING_GUIDES,
   resolveGuideImageUrl,
@@ -47,242 +52,139 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import GlobalNetworkGlobe from "./GlobalNetworkGlobe";
 import TestimonialsSlider from "./TestimonialsSlider";
 import ProductCategoriesHub from "./ProductCategoriesHub";
 import dynamic from "next/dynamic";
-
-const PcbModel3DViewer = dynamic(
-  () => import("./PcbModel3DViewer"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="py-20 bg-gray-50 dark:bg-slate-950 flex flex-col items-center justify-center text-gray-500 dark:text-slate-400 gap-3 border-y border-gray-200 dark:border-slate-800">
-        <div className="size-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
-        <span className="text-xs font-mono font-bold">Initializing 3D WebGL PCB Visualizer...</span>
-      </div>
-    ),
-  }
-);
-
 import { SocialLinksRow, WhatsAppIcon } from "@/components/ui/SocialLinksBar";
 
-const pcbImages = [
-  "/images/generated/pcb1.png",
-  "/images/generated/pcb2.png",
-  "/images/generated/pcb3.png",
-  "/images/generated/pcb4.png",
+const PcbModel3DViewer = dynamic(() => import("./PcbModel3DViewer"), {
+  ssr: false,
+  loading: () => (
+    <div className="py-16 bg-[#f7f9fc] dark:bg-slate-950 flex flex-col items-center justify-center text-gray-400 gap-2 border-b border-gray-100 dark:border-slate-800/80">
+      <div className="size-6 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
+      <span className="text-xs font-mono">Loading 3D Bare PCB Inspector...</span>
+    </div>
+  ),
+});
+
+const BARE_PCB_FALLBACK_IMAGES = [
+  "/images/generated/bare_rigid_pcb.png",
+  "/images/generated/bare_heavy_copper.png",
+  "/images/generated/bare_hdi_pcb.png",
+  "/images/generated/bare_aluminum_mcpcb.png",
+  "/images/generated/bare_flex_fpc.png",
+  "/images/generated/bare_rogers_rf.png",
 ];
 
-const stats = [
-  { value: "15+", label: "Years Manufacturing Experience", desc: "Trusted by 10,000+ engineers globally" },
-  { value: "18,000 m²", label: "Automated Production Facility", desc: "Fujian & Shenzhen smart factories" },
-  { value: "50,000 m²", label: "Monthly PCB Capacity", desc: "From fast prototype to volume runs" },
-  { value: "60+", label: "Global Export Regions", desc: "Express delivery via DHL, FedEx, UPS" },
+const FALLBACK_SHOWCASE_PRODUCTS = [
+  [
+    "Multilayer Rigid PCB",
+    "High-precision 4–32 layer FR-4 bare boards for industrial control and telecom systems.",
+  ],
+  [
+    "Heavy Copper High-Power PCB",
+    "Up to 6oz thick copper bare boards engineered for EV inverters and motor drives.",
+  ],
+  [
+    "Any-Layer HDI Microvia PCB",
+    "Laser microvias and VIPPO copper-filled pads for ultra-compact hardware.",
+  ],
+  [
+    "Aluminum Metal Core PCB",
+    "1–3 W/m·K thermal-backing substrates for high-output LED arrays and power modules.",
+  ],
+  [
+    "Flexible Polyimide FPC",
+    "Ultra-thin DuPont polyimide circuits built for dynamic flexing applications.",
+  ],
+  [
+    "Rogers High-Frequency RF PCB",
+    "Low-loss PTFE/ceramic laminates engineered for radar and 5G microwave integrity.",
+  ],
 ];
 
+const ADVANTAGE_ICONS = [ShieldCheck, Clock3, Zap, Cpu, Truck];
 
-
-const fallbackShowcaseProducts = [
-  ["Multilayer Industrial PCB", "Premium 4-8 layer fabrication for industrial automation and IoT gateway controllers."],
-  ["Heavy Copper High-Power PCB", "High-power 3-6oz thick copper bare boards for industrial motor drives and power converters."],
-  ["High-TG Impedance Controlled Board", "Precision differential impedance matched boards for high-speed digital communications."],
-  ["Double-Sided Aluminum Core PCB", "Thermal management metal-core circuit board for high-output LED arrays."],
-  ["Flexible Sensor Circuit", "Ultra-thin polyimide flex board for wearable medical monitoring devices."],
-  ["High-Density HDI Smartphone Board", "Microvia 1+N+1 laser drilled circuit board for compact portable electronics."],
-];
-
-const advantages = [
-  ["Guaranteed Quality", "100% E-test, flying probe, and AOI inspection.", ShieldCheck],
-  ["24h Quick-Turn", "Fast prototyping built for urgent deadlines.", Clock3],
-  ["Factory Direct", "Transparent pricing with zero markups.", Zap],
-  ["Advanced Tech", "HDI, blind/buried vias, up to 6oz copper.", Cpu],
-  ["Global Express", "Insured worldwide delivery via DHL, FedEx & UPS.", Truck],
-];
-
-const certifications = ["ISO 9001:2015", "RoHS", "UL 94V-0", "IPC Class 2/3", "REACH"];
-
-const processSteps = [
-  { step: "01", title: "Online Quote", desc: "Upload Gerber files for instant pricing." },
-  { step: "02", title: "DFM Review", desc: "Free CAM design rule verification." },
-  { step: "03", title: "CAM & Tooling", desc: "Photo tooling, drilling, and laser setup." },
-  { step: "04", title: "Fabrication", desc: "Plating, etching, mask, and surface finish." },
-  { step: "05", title: "Quality Control", desc: "100% flying probe and AOI inspection." },
-  { step: "06", title: "Vacuum Packing", desc: "Moisture-barrier ESD protective packing." },
-  { step: "07", title: "Express Delivery", desc: "Tracked shipping via DHL, FedEx, or UPS." },
-];
-
-const articles = [
-  ["How DFM Analysis Improves Yield", "Avoid common layout revisions and component fit issues before fabrication.", "Engineering"],
-  ["Choosing ENIG vs HASL Finish", "Compare solderability, flatness, and shelf life for SMT assembly.", "Materials"],
-  ["Turnkey SMT Assembly Checklist", "Prepare Gerber, BOM, and pick-and-place files for smooth production.", "Assembly"],
-];
-
-const videos = [
-  ["Automated SMT Assembly Line", "Yamaha pick-and-place machine mounting 0201 passive components and BGA packages at 45,000 CPH."],
-  ["PCB Laser Drilling & Etching", "High-precision CNC drilling and chemical etching creating clean fine-line conductor traces."],
-  ["AOI & Flying Probe Inspection", "Automated Optical Inspection and electrical testing ensuring 100% defect-free circuit continuity."],
-];
-
-const facilityZones = [
-  {
-    id: "multilayer",
-    title: "High-Precision Multilayer PCB Fabrication",
-    subtitle: "Vacuum Lamination & CNC Drilling",
-    badge: "2 to 32 Layers",
-    tagline: "High-precision multi-opening vacuum hot-press laminators, Schmoll CNC mechanical drilling, and laser microvias for rigid bare boards.",
-    image: "/images/generated/rigid_pcb.png",
-    specs: [
-      { label: "Layer Count", val: "2 - 32 Layers" },
-      { label: "Min Hole Size", val: "0.15mm (6 mil)" },
-      { label: "Aspect Ratio", val: "12:1 Deep-Hole" },
-      { label: "Press Vacuum", val: "<5 mbar Hot Press" },
-    ],
-    highlights: [
-      "High-precision multi-opening vacuum hot-press lamination lines",
-      "Schmoll high-speed dual-spindle CNC drilling machines (200k RPM)",
-      "Orbotech automated optical inspection (AOI) for inner layer verification",
-      "Vertical continuous automated copper plating (VCP) for uniform barrel plating",
-    ],
-  },
-  {
-    id: "cleanroom",
-    title: "Cleanroom LDI Exposure",
-    subtitle: "PCB Fabrication Core",
-    badge: "Class 10,000 Cleanroom",
-    tagline: "Orbotech Laser Direct Imaging for precise sub-3mil fine traces, blind/buried vias, and zero defect exposure.",
-    image: "/images/generated/fallback_hero.png",
-    specs: [
-      { label: "Cleanroom Standard", val: "ISO Class 7 (10,000)" },
-      { label: "Min Trace/Space", val: "3 mil / 3 mil (0.075mm)" },
-      { label: "Laser Microvia", val: "0.10mm (4 mil) Dia." },
-      { label: "Layer Alignment", val: "±0.025mm Optical Pin" },
-    ],
-    highlights: [
-      "Orbotech Laser Direct Imaging (LDI) for sub-3mil fine conductor lines",
-      "Schmoll high-speed CNC drilling and UV laser microvia machining",
-      "Multi-opening vacuum hot-press laminators with computerized temp curves",
-      "Vertical continuous automated copper plating for uniform hole barrels",
-    ],
-  },
-  {
-    id: "testing",
-    title: "100% E-Testing & QA Lab",
-    subtitle: "IPC Class 2/3 Verification",
-    badge: "Zero-Defect Standard",
-    tagline: "Dual-sided flying probe electrical testing, automated optical inspection, and cross-section metallurgical analysis.",
-    image: "/images/generated/pcb1.png",
-    specs: [
-      { label: "Flying Probe", val: "100% Netlist Continuity" },
-      { label: "Impedance Control", val: "Polar CITS TDR ±5%" },
-      { label: "3D X-Ray", val: "BGA/QFN Void Inspection" },
-      { label: "Microsection", val: "Copper Thickness & Vias" },
-    ],
-    highlights: [
-      "Takaya high-speed flying probe test systems verifying all prototypes",
-      "Nordson Dage 3D X-Ray system for non-destructive BGA void analysis",
-      "Ionic contamination and solderability testing per IPC-TM-650",
-      "Metallographic cross-section microscope for via barrel copper thickness",
-    ],
-  },
-  {
-    id: "surface",
-    title: "Surface Finishing & Chem Lab",
-    subtitle: "Chemical Plating",
-    badge: "RoHS & REACH",
-    tagline: "Automated ENIG electroless nickel immersion gold lines, lead-free HASL, and electropolished SMD stencils.",
-    image: "/images/generated/pcb4.png",
-    specs: [
-      { label: "ENIG Gold", val: "Au: 1-3u\", Ni: 120-200u\"" },
-      { label: "Lead-Free HASL", val: "Sn-Cu-Ni RoHS Compliant" },
-      { label: "Immersion Silver", val: "Flat Co-planarity" },
-      { label: "Laser Stencils", val: "Electropolished Stainless" },
-    ],
-    highlights: [
-      "Chemical immersion gold plating lines with automated chemical dosing",
-      "High-precision laser stencil cutting with electropolished aperture walls",
-      "Automated optical measurement for solder mask thickness and dams",
-      "Moisture-barrier vacuum packaging with humidity indicator cards",
-    ],
-  },
-];
-
-function SectionHeader({
-  badge,
+function MinimalSectionHeader({
+  eyebrow,
   title,
   description,
+  align = "center",
 }: {
-  badge: string;
+  eyebrow: string;
   title: string;
-  description: string;
+  description?: string;
+  align?: "center" | "left";
 }) {
   return (
-    <div className="mx-auto max-w-3xl text-center">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-3.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-        <span className="size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-        {badge}
-      </span>
-      <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
+    <div className={align === "center" ? "mx-auto max-w-2xl text-center" : "max-w-2xl"}>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
+        {eyebrow}
+      </p>
+      <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
         {title}
       </h2>
-      <p className="mt-3 text-sm leading-relaxed text-gray-600 dark:text-slate-300 sm:text-base">
-        {description}
-      </p>
+      {description && (
+        <p className="mt-2 text-sm leading-relaxed text-gray-500 dark:text-slate-400">
+          {description}
+        </p>
+      )}
     </div>
   );
 }
 
-export default function PremiumWupingHomepage({ products = [] }: { products?: IProduct[]; sections?: IPage[] }) {
+export default function PremiumWupingHomepage({
+  products = [],
+}: {
+  products?: IProduct[];
+  sections?: IPage[];
+}) {
   const dictionary = useDictionary();
-  const sectionCopy = dictionary.sections;
-  const statsItems = dictionary.stats?.items || stats;
-  const facilityData = dictionary.facility;
-
-  const zonesList = (facilityData?.zones && facilityData.zones.length)
-    ? facilityZones.map((fz, idx) => ({
-        ...fz,
-        title: facilityData.zones[idx]?.title || fz.title,
-        subtitle: facilityData.zones[idx]?.subtitle || fz.subtitle,
-        badge: facilityData.zones[idx]?.badge || fz.badge,
-        tagline: facilityData.zones[idx]?.tagline || fz.tagline,
-        specs: facilityData.zones[idx]?.specs || fz.specs,
-        highlights: facilityData.zones[idx]?.highlights || fz.highlights,
-      }))
-    : facilityZones;
-
-  const advantagesList = (dictionary.advantages?.items && dictionary.advantages.items.length)
-    ? advantages.map(([title, desc, Icon], idx) => [
-        dictionary.advantages.items[idx]?.title || title,
-        dictionary.advantages.items[idx]?.desc || desc,
-        Icon,
-      ])
-    : advantages;
-
-  const processList = (dictionary.processSteps?.items && dictionary.processSteps.items.length)
-    ? processSteps.map((ps, idx) => ({
-        ...ps,
-        title: dictionary.processSteps.items[idx]?.title || ps.title,
-        desc: dictionary.processSteps.items[idx]?.desc || ps.desc,
-      }))
-    : processSteps;
-
   const inquiryCopy = dictionary.inquiryForm;
 
-  const [facilityZoneIndex, setFacilityZoneIndex] = useState(0);
-  const activeZone = zonesList[facilityZoneIndex] || zonesList[0];
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [homeContent, setHomeContent] = useState<HomepageContentConfig>(
+    DEFAULT_HOMEPAGE_CONTENT
+  );
+  const [siteVideos, setSiteVideos] = useState<SiteVideoItem[]>(DEFAULT_SITE_VIDEOS);
   const [guides, setGuides] = useState<EngineeringGuideItem[]>(DEFAULT_ENGINEERING_GUIDES);
   const [activeGuide, setActiveGuide] = useState<EngineeringGuideItem | null>(null);
 
+  const [facilityZoneIndex, setFacilityZoneIndex] = useState(0);
+  const [facilityMediaMode, setFacilityMediaMode] = useState<"photo" | "video">("photo");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   useEffect(() => {
     let active = true;
+    HomepageService.getPublicContent().then((cfg) => {
+      if (active) setHomeContent(cfg);
+    });
     GuidesService.getPublicGuides().then((data) => {
       if (active && data.length > 0) setGuides(data);
+    });
+    VideosService.getPublicVideos().then((list) => {
+      if (active && list.length > 0) setSiteVideos(list);
     });
     return () => {
       active = false;
     };
   }, []);
+
+  const { stats, cleanroom, advantages, process, reviews, contact, visibility } = homeContent;
+  const zonesList = cleanroom.zones.length > 0 ? cleanroom.zones : DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones;
+  const safeZoneIndex = Math.min(facilityZoneIndex, zonesList.length - 1);
+  const activeZone = zonesList[safeZoneIndex] || zonesList[0];
+
+  const zoneVideoSlotMap: Record<string, string> = {
+    ldi: "cleanroom_ldi",
+    drilling: "cleanroom_drilling",
+    plating: "cleanroom_plating",
+    testing: "cleanroom_testing",
+  };
+  const activeZoneVideo = resolveSiteVideo(
+    siteVideos,
+    zoneVideoSlotMap[activeZone?.id || ""] || "plant_tour",
+    "plant_tour"
+  );
 
   const handleContactSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -304,633 +206,745 @@ export default function PremiumWupingHomepage({ products = [] }: { products?: IP
     try {
       setIsSubmitting(true);
       await GerberService.uploadPublicInquiry([], payload);
-      toast.success("Inquiry & DFM review request sent successfully! An engineer will contact you within 2 hours.");
+      toast.success(
+        "Inquiry & DFM review request sent! Our CAM team will respond within 2 hours."
+      );
       form.reset();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to send inquiry. Please try again.");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to send inquiry. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 selection:bg-emerald-100 dark:selection:bg-emerald-900/60 selection:text-emerald-900 dark:selection:text-emerald-100 transition-colors duration-300">
-      
-      {/* 1. Factory Stats & Capability Bar (Clean PCBWay White Style) */}
-      <section className="border-b border-gray-100 dark:border-slate-800/80 bg-gray-50/60 dark:bg-slate-900/40 py-6 sm:py-8 lg:py-10">
-        <div className="mx-auto max-w-[1360px] px-3 sm:px-6">
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-6 lg:grid-cols-4">
-            {statsItems.map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl sm:rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-5 shadow-sm transition hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md min-w-0"
-              >
-                <div className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
+    <div className="bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 transition-colors duration-300">
+      {/* 1. JLCPCB-Style Borderless Factory Stats Strip */}
+      <section className="border-b border-gray-100 dark:border-slate-800/80 bg-white dark:bg-slate-950">
+        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-gray-100 dark:divide-slate-800/80">
+            {stats.map((item) => (
+              <div key={item.label} className="px-4 py-6 sm:py-7 text-center">
+                <div className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
                   {item.value}
                 </div>
-                <div className="mt-1 text-xs sm:text-sm font-bold text-gray-900 dark:text-slate-100 leading-snug">
+                <div className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   {item.label}
                 </div>
+                {item.desc && (
+                  <p className="mt-0.5 text-[11px] text-gray-400 dark:text-slate-500">
+                    {item.desc}
+                  </p>
+                )}
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 2. Unified PCB & PCBA Product Families Hub */}
+      {/* 2. Core Bare PCB Product Categories (Managed in /admin/catalog) */}
       <ProductCategoriesHub />
 
-      {/* 3. Interactive 3D WebGL PCB Model Inspector */}
-      <PcbModel3DViewer />
+      {/* 3. Interactive 3D Bare PCB Inspector */}
+      {visibility.show3DViewer && <PcbModel3DViewer />}
 
-      {/* 4. Featured Electronics & PCB Catalog */}
-      <section className="py-14 sm:py-20 bg-white dark:bg-slate-950">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <div className="flex flex-col items-center justify-between gap-4 border-b border-gray-200 dark:border-slate-800 pb-6 sm:flex-row">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                Online Catalog
-              </span>
-              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
-                Featured Electronics & Boards
-              </h2>
-            </div>
-            <Link
-              href="/products"
-              className="inline-flex items-center gap-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-gray-700 dark:text-slate-300 transition hover:border-emerald-500 dark:hover:border-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-700 dark:hover:text-emerald-400"
-            >
-              View Full Catalog <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {products.length > 0 ? (
-              products.slice(0, 6).map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))
-            ) : (
-              fallbackShowcaseProducts.map(([title, description], index) => (
-                <article
-                  key={title}
-                  className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-lg"
-                >
-                  <div>
-                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-gray-100 dark:bg-slate-800">
-                      <Image
-                        src={pcbImages[index % pcbImages.length]}
-                        alt={title}
-                        fill
-                        sizes="(max-width: 768px) 100vw, 33vw"
-                        className="object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    </div>
-                    <h3 className="mt-4 text-base font-extrabold text-gray-900 dark:text-slate-100">
-                      {title}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-slate-400">
-                      {description}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 grid grid-cols-2 gap-2 border-t border-gray-100 dark:border-slate-800 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => toast.success(`${title} added to cart.`)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-gray-700 dark:text-slate-200 transition hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400"
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" /> Add to Cart
-                    </button>
-                    <Link
-                      href="/pcb-quote"
-                      className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
-                    >
-                      Instant Quote
-                    </Link>
-                  </div>
-                </article>
-              ))
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Modern Visual Factory Showcase & Video Tour */}
-      <section className="py-14 sm:py-20 bg-gray-50/70 dark:bg-slate-900/60 border-t border-gray-200 dark:border-slate-800">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <SectionHeader
-            badge={facilityData?.badge || sectionCopy.factory.eyebrow || "Factory Facility"}
-            title={facilityData?.title || "Smart Automated Manufacturing Facility"}
-            description={facilityData?.description || "Inspect our automated cleanroom production lines, high-speed SMT placement, automated optical inspection, and flying probe test labs."}
-          />
-
-          {/* Interactive Zone Switcher Tabs */}
-          <div className="mt-10 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {zonesList.map((zone, idx) => {
-              const isActive = facilityZoneIndex === idx;
-              return (
-                <button
-                  key={zone.id || idx}
-                  type="button"
-                  onClick={() => setFacilityZoneIndex(idx)}
-                  className={`flex flex-col items-start rounded-xl sm:rounded-2xl border p-3 sm:p-4 text-left transition-all min-w-0 ${
-                    isActive
-                      ? "border-emerald-600 dark:border-emerald-500 bg-white dark:bg-slate-900 shadow-md shadow-emerald-600/10 ring-2 ring-emerald-500/20"
-                      : "border-gray-200/90 dark:border-slate-800 bg-white/70 dark:bg-slate-900/70 hover:border-emerald-400 dark:hover:border-emerald-500 hover:bg-white dark:hover:bg-slate-900"
-                  }`}
-                >
-                  <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
-                    isActive ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300" : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-400"
-                  }`}>
-                    {zone.badge}
-                  </span>
-                  <h4 className="mt-2 text-xs sm:text-sm font-black text-gray-900 dark:text-slate-100 leading-tight">
-                    {zone.title}
-                  </h4>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Master 12-Column Facility Showcase */}
-          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
-            
-            {/* Left: Active Department Image + Machine Specs + Process Checklist (7 Cols) */}
-            <div className="flex flex-col justify-between rounded-3xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl shadow-gray-200/50 dark:shadow-none lg:col-span-7">
-              <div>
-                {/* Visual Header Image */}
-                <div className="relative h-[280px] sm:h-[340px] w-full overflow-hidden rounded-2xl border border-gray-100 dark:border-slate-800">
-                  <Image
-                    src={activeZone.image}
-                    alt={activeZone.title}
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 60vw"
-                    className="object-cover transition-transform duration-700 hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-gray-950/85 via-gray-950/20 to-transparent" />
-
-                  {/* Image Bottom Typography */}
-                  <div className="absolute bottom-4 left-4 right-4 text-white">
-                    <span className="inline-block rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-xs">
-                      {activeZone.badge}
-                    </span>
-                    <h3 className="mt-1.5 text-lg sm:text-xl font-black text-white">
-                      {activeZone.title}
-                    </h3>
-                  </div>
-                </div>
-
-                {/* Machine Specs Grid (4 Cols) */}
-                <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {activeZone.specs.map((spec) => (
-                    <div key={spec.label} className="rounded-xl border border-gray-200/80 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-800/60 p-2.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-400">
-                        {spec.label}
-                      </div>
-                      <div className="mt-0.5 text-xs sm:text-[13px] font-black text-emerald-700 dark:text-emerald-400">
-                        {spec.val}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Quality & Process Highlights */}
-                <div className="mt-4 pt-4 border-t border-gray-100 dark:border-slate-800 grid sm:grid-cols-2 gap-2 text-xs">
-                  {activeZone.highlights.map((item) => (
-                    <div key={item} className="flex items-start gap-2 text-gray-700 dark:text-slate-300 font-medium">
-                      <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                      <span className="leading-tight">{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Bottom Quick Action Strip */}
-              <div className="mt-5 pt-3 border-t border-gray-100 dark:border-slate-800 flex items-center justify-end text-xs">
-                <Link
-                  href="/pcb-quote"
-                  className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition"
-                >
-                  Configure on this line <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-            </div>
-
-            {/* Right: Live Video Tour Embed + Cleanroom Control (5 Cols) */}
-            <div className="flex flex-col justify-between gap-5 lg:col-span-5">
-              
-              {/* Live Factory Video Card */}
-              <div className="overflow-hidden rounded-3xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl shadow-gray-200/50 dark:shadow-none">
-                <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 bg-gray-50/80 dark:bg-slate-800/80 px-4 py-2.5 text-xs">
-                  <span className="flex items-center gap-1.5 font-bold text-gray-800 dark:text-slate-200">
-                    <span className="size-2 rounded-full bg-red-600 animate-ping" />
-                    <span className="size-2 rounded-full bg-red-600" />
-                    <span>Factory Video Tour</span>
-                  </span>
-                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/70 rounded px-2 py-0.5">
-                    HD 1080P
-                  </span>
-                </div>
-
-                <div className="aspect-video w-full bg-black">
-                  <iframe
-                    className="h-full w-full"
-                    src={getPcbYoutubeEmbedUrl("company-overview", 1)}
-                    title="Wuping Feitian company production video"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-
-                <div className="px-4 py-3">
-                  <h4 className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-slate-100 leading-snug">
-                    Automated SMT & Multi-Layer Production Line
-                  </h4>
-                </div>
-              </div>
-
-              {/* Environmental Control Card */}
-              <div className="rounded-2xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
-                      <Microscope className="size-4" />
-                    </span>
-                    <div>
-                      <h4 className="text-xs font-black text-gray-900 dark:text-slate-100">Class 10,000 Cleanroom</h4>
-                      <p className="text-[10px] text-gray-500 dark:text-slate-400">22±2°C Temp • 55±5% Humidity</p>
-                    </div>
-                  </div>
-                  <span className="rounded bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300">
-                    ISO Class 7
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                <Link
-                  href="/pcb-quote"
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-emerald-600/30 hover:bg-emerald-700 transition active:scale-95 text-center"
-                >
-                  <Zap className="size-3.5 fill-current" />
-                  <span>Instant Factory Quote</span>
-                </Link>
-                <a
-                  href="/docs/FTpcb-Company-Profile.pdf"
-                  download="Wuping-Feitian-PCB-Company-Profile.pdf"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 transition text-center"
-                >
-                  <Download className="size-3.5 text-emerald-600" />
-                  <span>Company Profile</span>
-                </a>
-                <Link
-                  href="/about-ft-pcb"
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 transition text-center"
-                >
-                  <span>{dictionary.navbar?.navItems?.[1]?.title || "About FT PCB"}</span>
-                  <ArrowRight className="size-3.5" />
-                </Link>
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-      </section>
-
-      {/* 6. Why Choose FT PCB (Engineering Advantages) */}
-      <section className="py-14 sm:py-20 bg-white dark:bg-slate-950">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <SectionHeader
-            badge={dictionary.advantages?.eyebrow || sectionCopy?.about?.eyebrow || "Engineering Advantage"}
-            title={dictionary.advantages?.title || sectionCopy?.about?.title || "Why Hardware Engineers Choose FT PCB"}
-            description={dictionary.advantages?.description || sectionCopy?.about?.description || "We combine direct manufacturing control, rigorous IPC quality standards, and responsive customer service."}
-          />
-
-          <div className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {advantagesList.map(([title, description, Icon]) => (
-              <div
-                key={title as string}
-                className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm transition hover:border-emerald-500 dark:hover:border-emerald-500 hover:shadow-md"
+      {/* 4. Featured Bare PCB Catalog (Managed in /admin/products) */}
+      {visibility.showFeaturedProducts && (
+        <section className="py-16 sm:py-20 bg-white dark:bg-slate-950 border-b border-gray-100 dark:border-slate-800/80">
+          <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8">
+              <MinimalSectionHeader
+                align="left"
+                eyebrow="Online Catalog"
+                title="Featured Bare PCB Boards"
+                description="Direct-factory circuit boards engineered for quick-turn prototyping and volume production."
+              />
+              <Link
+                href="/products"
+                className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-gray-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
               >
-                <div className="flex size-12 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-                  <Icon className="h-6 w-6" />
-                </div>
-                <h3 className="mt-4 text-base font-extrabold text-gray-900 dark:text-white">
-                  {title as string}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-slate-400">
-                  {description as string}
+                <span>View All Products</span>
+                <ArrowRight className="size-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {products.length > 0
+                ? products.slice(0, 6).map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))
+                : FALLBACK_SHOWCASE_PRODUCTS.map(([title, description], index) => (
+                    <article
+                      key={title}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200/75 dark:border-slate-800/80 bg-white dark:bg-slate-900/70 transition-all duration-200 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-md dark:hover:shadow-none"
+                    >
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-gray-100 dark:bg-slate-800">
+                        <Image
+                          src={BARE_PCB_FALLBACK_IMAGES[index % BARE_PCB_FALLBACK_IMAGES.length]}
+                          alt={title}
+                          fill
+                          sizes="(max-width: 768px) 100vw, 33vw"
+                          className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        />
+                      </div>
+                      <div className="flex flex-1 flex-col p-5">
+                        <h3 className="text-[15px] font-semibold tracking-tight text-gray-900 dark:text-white">
+                          {title}
+                        </h3>
+                        <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-slate-400 line-clamp-2">
+                          {description}
+                        </p>
+                        <div className="mt-auto pt-4 flex items-center justify-between gap-2">
+                          <Link
+                            href="/pcb-quote"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-gray-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                          >
+                            <span>Instant Quote</span>
+                            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                          </Link>
+                          <Link
+                            href="/gerber-view"
+                            className="text-xs font-medium text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-200 transition-colors"
+                          >
+                            View Specs
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 5. Dark Obsidian Cleanroom Cinema Stage (Managed in /admin/homepage + /admin/videos) */}
+      {visibility.showCleanroom && (
+        <section className="relative overflow-hidden py-16 sm:py-24 bg-slate-950 text-white border-b border-slate-800/80">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.10),transparent_48%)]" />
+          <div className="relative mx-auto max-w-[1360px] px-4 sm:px-6">
+            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-8">
+              <div className="max-w-2xl">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-400">
+                  {cleanroom.badge}
+                </p>
+                <h2 className="mt-2 text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white">
+                  {cleanroom.title}
+                </h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-400 max-w-xl">
+                  {cleanroom.description}
                 </p>
               </div>
-            ))}
-          </div>
 
-          {/* Certifications Bar */}
-          <div className="mt-10 rounded-2xl border border-gray-200 dark:border-slate-800 bg-gray-50/70 dark:bg-slate-900/60 p-6">
-            <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                International Quality Certifications:
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+                {cleanroom.metrics.map((m) => (
+                  <div
+                    key={m.label}
+                    className="rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5"
+                  >
+                    <div className="font-mono text-sm sm:text-base font-bold text-white">
+                      {m.val}
+                    </div>
+                    <div className="text-[10.5px] text-slate-400">{m.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-10 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/75 grid grid-cols-1 lg:grid-cols-12">
+              {/* Left: Widescreen Bare-PCB Media Viewport */}
+              <div className="relative lg:col-span-7 min-h-[340px] sm:min-h-[440px] lg:min-h-[520px] bg-black overflow-hidden">
+                <div className="absolute top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/75 px-3 py-1 text-[11px] font-mono font-bold text-white backdrop-blur-md">
+                    <span className="text-emerald-400">
+                      0{safeZoneIndex + 1} / 0{zonesList.length}
+                    </span>
+                    <span className="text-white/30">·</span>
+                    <span>{activeZone.badge}</span>
+                  </span>
+
+                  <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-950/80 p-1 backdrop-blur-md">
+                    <button
+                      type="button"
+                      onClick={() => setFacilityMediaMode("photo")}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        facilityMediaMode === "photo"
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      Zone Photo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFacilityMediaMode("video")}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        facilityMediaMode === "video"
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      <Play className="size-3 fill-current" />
+                      <span>Plant Video</span>
+                    </button>
+                  </div>
+                </div>
+
+                {facilityMediaMode === "photo" ? (
+                  <>
+                    <Image
+                      src={activeZone.image}
+                      alt={activeZone.title}
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 60vw"
+                      className="object-cover"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/20 to-slate-950/20" />
+                    <div className="absolute bottom-5 left-5 right-5 z-20 flex items-end justify-between gap-4">
+                      <div className="max-w-xl">
+                        <div className="text-[11px] font-mono font-semibold uppercase tracking-wider text-emerald-400">
+                          {activeZone.subtitle}
+                        </div>
+                        <h3 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
+                          {activeZone.title}
+                        </h3>
+                        <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-slate-300 line-clamp-2">
+                          {activeZone.tagline}
+                        </p>
+                      </div>
+
+                      <div className="hidden sm:flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          aria-label="Previous cleanroom zone"
+                          onClick={() => {
+                            setFacilityZoneIndex(
+                              (prev) => (prev - 1 + zonesList.length) % zonesList.length
+                            );
+                            setFacilityMediaMode("photo");
+                          }}
+                          className="flex size-9 items-center justify-center rounded-full border border-white/20 bg-slate-950/75 text-white backdrop-blur-md hover:border-emerald-400 hover:bg-emerald-600 transition cursor-pointer"
+                        >
+                          <ChevronLeft className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Next cleanroom zone"
+                          onClick={() => {
+                            setFacilityZoneIndex((prev) => (prev + 1) % zonesList.length);
+                            setFacilityMediaMode("photo");
+                          }}
+                          className="flex size-9 items-center justify-center rounded-full border border-white/20 bg-slate-950/75 text-white backdrop-blur-md hover:border-emerald-400 hover:bg-emerald-600 transition cursor-pointer"
+                        >
+                          <ChevronRight className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex h-full w-full flex-col justify-center bg-black pt-14">
+                    <div className="aspect-video w-full">
+                      <iframe
+                        className="h-full w-full"
+                        src={toYoutubeEmbedUrl(activeZoneVideo.youtubeUrl)}
+                        title={activeZoneVideo.title || "FT PCB Cleanroom Tour"}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3 px-5 py-3 text-xs text-slate-400">
+                      <span className="truncate">
+                        <strong className="text-slate-200">{activeZoneVideo.title}</strong>
+                        {activeZoneVideo.subtitle ? ` • ${activeZoneVideo.subtitle}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFacilityMediaMode("photo")}
+                        className="shrink-0 font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      >
+                        Back to Photo
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Zone Accordion Selector */}
+              <div className="lg:col-span-5 flex flex-col justify-between p-5 sm:p-6 border-t lg:border-t-0 lg:border-l border-white/10">
+                <div className="space-y-2">
+                  {zonesList.map((zone, idx) => {
+                    const isActive = safeZoneIndex === idx;
+                    return (
+                      <div
+                        key={zone.id || idx}
+                        className={`overflow-hidden rounded-2xl border transition-all ${
+                          isActive
+                            ? "border-emerald-500/50 bg-white/[0.06]"
+                            : "border-white/10 bg-white/[0.02] hover:border-white/20"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFacilityZoneIndex(idx);
+                            setFacilityMediaMode("photo");
+                          }}
+                          className="flex w-full items-center gap-3 p-3 text-left cursor-pointer"
+                        >
+                          <div className="relative h-10 w-14 shrink-0 overflow-hidden rounded-lg bg-slate-800">
+                            <Image
+                              src={zone.image}
+                              alt={zone.title}
+                              fill
+                              sizes="56px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`font-mono text-[10px] font-bold ${
+                                  isActive ? "text-emerald-400" : "text-slate-500"
+                                }`}
+                              >
+                                0{idx + 1}
+                              </span>
+                              <span
+                                className={`truncate text-xs sm:text-[13px] font-semibold ${
+                                  isActive ? "text-white" : "text-slate-300"
+                                }`}
+                              >
+                                {zone.title}
+                              </span>
+                            </div>
+                            <div className="truncate text-[10.5px] text-slate-400 mt-0.5">
+                              {zone.subtitle}
+                            </div>
+                          </div>
+                        </button>
+
+                        {isActive && (
+                          <div className="border-t border-white/10 px-3.5 pb-3.5 pt-3 space-y-3">
+                            <div className="grid grid-cols-2 gap-2">
+                              {zone.specs.map((spec) => (
+                                <div
+                                  key={spec.label}
+                                  className="rounded-xl border border-white/10 bg-slate-950/60 px-2.5 py-2"
+                                >
+                                  <div className="text-[9.5px] uppercase tracking-wider text-slate-400 truncate">
+                                    {spec.label}
+                                  </div>
+                                  <div className="mt-0.5 font-mono text-[11.5px] font-bold text-emerald-300 truncate">
+                                    {spec.val}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="space-y-1.5">
+                              {zone.highlights.slice(0, 3).map((item) => (
+                                <div
+                                  key={item}
+                                  className="flex items-start gap-2 text-[11.5px] text-slate-300"
+                                >
+                                  <CheckCircle2 className="size-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                                  <span className="leading-snug">{item}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 pt-5 border-t border-white/10 space-y-2.5">
+                  <Link
+                    href="/pcb-quote"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition"
+                  >
+                    <span>Instant Bare PCB Quote</span>
+                    <ArrowRight className="size-4" />
+                  </Link>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Link
+                      href="/gerber-view"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] px-3 py-2 text-xs font-medium text-slate-200 transition"
+                    >
+                      <Microscope className="size-3.5 text-emerald-400" />
+                      <span>Free Gerber DFM</span>
+                    </Link>
+                    <a
+                      href="/docs/FTpcb-Company-Profile.pdf"
+                      download="Wuping-Feitian-PCB-Company-Profile.pdf"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] px-3 py-2 text-xs font-medium text-slate-200 transition"
+                    >
+                      <Download className="size-3.5 text-emerald-400" />
+                      <span>Profile PDF</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 6. Clean JLCPCB-Style Borderless Advantages Grid & Certifications */}
+      {visibility.showAdvantages && (
+        <section className="py-16 sm:py-20 bg-white dark:bg-slate-950 border-b border-gray-100 dark:border-slate-800/80">
+          <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+            <MinimalSectionHeader
+              eyebrow={advantages.eyebrow}
+              title={advantages.title}
+              description={advantages.description}
+            />
+
+            <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+              {advantages.items.map((item, idx) => {
+                const Icon = ADVANTAGE_ICONS[idx % ADVANTAGE_ICONS.length];
+                return (
+                  <div key={`${item.title}-${idx}`} className="text-center lg:text-left">
+                    <div className="mx-auto lg:mx-0 flex size-11 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                      <Icon className="size-5" />
+                    </div>
+                    <h3 className="mt-4 text-sm font-semibold text-gray-900 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      {item.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-12 pt-8 border-t border-gray-100 dark:border-slate-800/80 flex flex-col md:flex-row items-center justify-between gap-4">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-gray-400 dark:text-slate-500">
+                Certified Quality Standards
               </span>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {certifications.map((cert) => (
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+                {advantages.certifications.map((cert) => (
                   <span
                     key={cert}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-1 text-xs font-bold text-gray-800 dark:text-slate-200 shadow-xs"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-slate-300"
                   >
-                    <Award className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <Award className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                     {cert}
                   </span>
                 ))}
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* 7. Standard 7-Step Production Workflow */}
-      <section className="py-14 sm:py-20 bg-gray-50/70 dark:bg-slate-900/50 border-t border-gray-200 dark:border-slate-800">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <SectionHeader
-            badge={dictionary.processSteps?.eyebrow || sectionCopy.capability.eyebrow || "Production Process"}
-            title={dictionary.processSteps?.title || "Transparent 7-Step Manufacturing Pipeline"}
-            description={dictionary.processSteps?.description || "From digital CAD upload to automated production and vacuum-sealed dispatch."}
-          />
+      {/* 7. Connected Horizontal 7-Step Manufacturing Timeline */}
+      {visibility.showProcess && (
+        <section className="py-16 sm:py-20 bg-[#f7f9fc] dark:bg-slate-900/40">
+          <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+            <MinimalSectionHeader
+              eyebrow={process.eyebrow}
+              title={process.title}
+              description={process.description}
+            />
 
-          <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-7">
-            {processList.map((item) => (
-              <div
-                key={item.step}
-                className="relative flex flex-col justify-between rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition hover:border-emerald-500 dark:hover:border-emerald-500 hover:shadow-md"
-              >
-                <div>
-                  <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-                    {item.step}
-                  </span>
-                  <h3 className="mt-2 text-sm font-extrabold text-gray-900 dark:text-white">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1 text-[11px] leading-relaxed text-gray-500 dark:text-slate-400">
-                    {item.desc}
-                  </p>
-                </div>
+            <div className="relative mt-12">
+              {/* Hairline connector track on desktop */}
+              <div className="pointer-events-none hidden lg:block absolute top-5 left-8 right-8 h-px bg-gray-200 dark:bg-slate-800" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-6">
+                {process.steps.map((item) => (
+                  <div key={item.step} className="relative text-center lg:text-left">
+                    <div className="mx-auto lg:mx-0 relative z-10 flex size-10 items-center justify-center rounded-full border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {item.step}
+                    </div>
+                    <h3 className="mt-3.5 text-sm font-semibold text-gray-900 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      {item.desc}
+                    </p>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* 8. Global Logistics & Worldwide Delivery */}
-      <GlobalNetworkGlobe />
+      {/* 8. Dual-Row Pastel Gradient Reviews Marquee (Managed in /admin/homepage) */}
+      {visibility.showReviews && <TestimonialsSlider reviewsConfig={reviews} />}
 
-      {/* 9. Verified Client Testimonials Slider */}
-      <TestimonialsSlider />
+      {/* 9. Minimal PCB Engineering Insights (Managed in /admin/insights) */}
+      {visibility.showGuides && (
+        <section className="py-16 sm:py-20 bg-white dark:bg-slate-950 border-t border-gray-100 dark:border-slate-800/80">
+          <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+            <MinimalSectionHeader
+              eyebrow="Knowledge Base"
+              title="PCB Engineering Insights & Design Guides"
+              description="Practical guides written by CAM engineers to optimize manufacturability and lower cost."
+            />
 
-      {/* 10. Engineering Knowledge Base & Articles */}
-      <section className="py-14 sm:py-20 bg-gray-50/70 dark:bg-slate-900/50 border-t border-gray-200 dark:border-slate-800">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <SectionHeader
-            badge="PCB Knowledge Base"
-            title="PCB Engineering Insights & Design Guides"
-            description="Technical tips written by CAM engineers to optimize manufacturability and lower PCB costs."
-          />
-
-          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {guides.map((guide) => {
-              const imgSrc = resolveGuideImageUrl(guide.imageUrl);
-              const isDynamic = imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
-              return (
-                <article
-                  key={guide.id}
-                  onClick={() => setActiveGuide(guide)}
-                  className="group cursor-pointer flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition hover:border-emerald-500 dark:hover:border-emerald-500 hover:shadow-lg"
-                >
-                  <div>
-                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-gray-100 dark:bg-slate-800">
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {guides.map((guide) => {
+                const imgSrc = resolveGuideImageUrl(guide.imageUrl);
+                const isDynamic = imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
+                return (
+                  <article
+                    key={guide.id}
+                    onClick={() => setActiveGuide(guide)}
+                    className="group cursor-pointer flex flex-col overflow-hidden rounded-2xl border border-gray-200/75 dark:border-slate-800/80 bg-white dark:bg-slate-900/70 transition-all duration-200 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-md dark:hover:shadow-none"
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-gray-100 dark:bg-slate-800">
                       <Image
                         src={imgSrc}
                         alt={guide.title}
                         fill
                         unoptimized={isDynamic}
                         sizes="(max-width: 768px) 100vw, 33vw"
-                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                       />
-                      <span className="absolute left-3 top-3 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xs">
-                        {guide.tag}
+                    </div>
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                          {guide.tag}
+                        </span>
+                        <span className="text-gray-400 dark:text-slate-500">{guide.readTime}</span>
+                      </div>
+                      <h3 className="mt-1.5 text-[15px] font-semibold tracking-tight text-gray-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors leading-snug">
+                        {guide.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-slate-400 line-clamp-2">
+                        {guide.description}
+                      </p>
+                      <span className="mt-auto pt-4 inline-flex items-center gap-1 text-xs font-semibold text-gray-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                        Read Guide
+                        <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                       </span>
                     </div>
-                    <h3 className="mt-4 text-base font-extrabold text-gray-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
-                      {guide.title}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-gray-600 dark:text-slate-400">
-                      {guide.description}
-                    </p>
-                  </div>
+                  </article>
+                );
+              })}
+            </div>
 
-                  <div className="mt-5 border-t border-gray-100 dark:border-slate-800 pt-4 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 group-hover:underline">
-                      Read Engineering Guide <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                    <span className="text-[11px] text-gray-400 dark:text-slate-500 font-medium">{guide.readTime}</span>
-                  </div>
-                </article>
-              );
-            })}
+            <Dialog
+              open={Boolean(activeGuide)}
+              onOpenChange={(open) => {
+                if (!open) setActiveGuide(null);
+              }}
+            >
+              <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
+                {activeGuide && (
+                  <>
+                    <DialogHeader>
+                      <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span>{activeGuide.tag}</span>
+                        <span className="text-gray-300 dark:text-slate-700">·</span>
+                        <span className="text-gray-500 dark:text-slate-400">
+                          {activeGuide.readTime}
+                        </span>
+                      </div>
+                      <DialogTitle className="text-xl font-bold text-gray-900 dark:text-white pt-1">
+                        {activeGuide.title}
+                      </DialogTitle>
+                      <DialogDescription className="text-xs text-gray-500 dark:text-slate-400">
+                        By {activeGuide.author}
+                      </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-gray-100 dark:bg-slate-800 my-2">
+                      <Image
+                        src={resolveGuideImageUrl(activeGuide.imageUrl)}
+                        alt={activeGuide.title}
+                        fill
+                        unoptimized={
+                          activeGuide.imageUrl.includes("/uploads/") ||
+                          activeGuide.imageUrl.startsWith("http://")
+                        }
+                        className="object-cover"
+                      />
+                    </div>
+
+                    <div className="whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-slate-300">
+                      {activeGuide.content}
+                    </div>
+
+                    <div className="pt-4 border-t border-gray-100 dark:border-slate-800 flex justify-end">
+                      <Link
+                        href="/pcb-quote"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 transition"
+                      >
+                        Start Instant PCB Quote <ArrowRight className="size-3.5" />
+                      </Link>
+                    </div>
+                  </>
+                )}
+              </DialogContent>
+            </Dialog>
           </div>
+        </section>
+      )}
 
-          <Dialog open={Boolean(activeGuide)} onOpenChange={(open) => { if (!open) setActiveGuide(null); }}>
-            <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-              {activeGuide && (
-                <>
-                  <DialogHeader>
-                    <div className="flex items-center gap-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                      <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5">
-                        {activeGuide.tag}
-                      </span>
-                      <span className="text-gray-400">•</span>
-                      <span className="text-gray-500 dark:text-slate-400">{activeGuide.readTime}</span>
-                    </div>
-                    <DialogTitle className="text-xl font-black text-gray-900 dark:text-white pt-1">
-                      {activeGuide.title}
-                    </DialogTitle>
-                    <DialogDescription className="text-xs text-gray-500 dark:text-slate-400">
-                      By {activeGuide.author}
-                    </DialogDescription>
-                  </DialogHeader>
+      {/* 10. Minimal Direct Factory Contact & Inquiry (Managed in /admin/homepage) */}
+      {visibility.showContact && (
+        <section className="py-16 sm:py-20 bg-[#f7f9fc] dark:bg-slate-900/40 border-t border-gray-200/70 dark:border-slate-800/80">
+          <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
+              {/* Contact Details */}
+              <div className="lg:col-span-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-400">
+                  {contact.badge}
+                </p>
+                <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
+                  {contact.title}
+                </h2>
+                <p className="mt-2.5 text-sm leading-relaxed text-gray-500 dark:text-slate-400">
+                  {contact.description}
+                </p>
 
-                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-gray-100 dark:bg-slate-800 my-2">
-                    <Image
-                      src={resolveGuideImageUrl(activeGuide.imageUrl)}
-                      alt={activeGuide.title}
-                      fill
-                      unoptimized={activeGuide.imageUrl.includes("/uploads/") || activeGuide.imageUrl.startsWith("http://")}
-                      className="object-cover"
-                    />
+                <div className="mt-8 space-y-3.5 text-xs font-medium text-gray-700 dark:text-slate-300">
+                  <a
+                    href={`mailto:${contact.email}`}
+                    className="flex items-center gap-3 hover:text-emerald-600 transition"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-lg border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400">
+                      <Mail className="size-4" />
+                    </span>
+                    <span>{contact.email}</span>
+                  </a>
+                  <a
+                    href={`tel:${contact.phone}`}
+                    className="flex items-center gap-3 hover:text-emerald-600 transition"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-lg border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400">
+                      <Phone className="size-4" />
+                    </span>
+                    <span>{contact.phone}</span>
+                  </a>
+                  <a
+                    href={contact.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-3 hover:text-emerald-600 transition"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-lg bg-[#25D366] text-white">
+                      <WhatsAppIcon className="size-4" />
+                    </span>
+                    <span>WhatsApp: {contact.whatsapp}</span>
+                  </a>
+                  <div className="flex items-start gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      <Building2 className="size-4" />
+                    </span>
+                    <span className="text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+                      {contact.address}
+                    </span>
                   </div>
-
-                  <div className="whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-slate-300">
-                    {activeGuide.content}
-                  </div>
-
-                  <div className="pt-4 border-t border-gray-100 dark:border-slate-800 flex justify-end">
-                    <Link
-                      href="/pcb-quote"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-500 transition"
-                    >
-                      Start Instant PCB Quote <ArrowRight className="size-3.5" />
-                    </Link>
-                  </div>
-                </>
-              )}
-            </DialogContent>
-          </Dialog>
-        </div>
-      </section>
-
-      {/* 11. Fast Custom Inquiry Form & Contact Details (Clean White / PCBWay Style) */}
-      <section className="py-16 sm:py-24 bg-white dark:bg-slate-950 border-t border-gray-200 dark:border-slate-800">
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-6">
-          <div className="grid gap-10 rounded-3xl border border-gray-200 dark:border-slate-800 bg-gradient-to-br from-emerald-50/40 via-white to-gray-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 p-6 shadow-xl sm:p-10 lg:grid-cols-12 lg:items-start">
-            
-            {/* Contact Details */}
-            <div className="lg:col-span-5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60">
-                Direct Factory Contact
-              </span>
-              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
-                Ready to Build Your Circuit Board?
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-gray-600 dark:text-slate-300">
-                Send your Gerber files, BOM, or custom PCB requirements directly to our CAM team for a fast quote.
-              </p>
-
-              <div className="mt-8 space-y-4 text-xs font-bold text-gray-700 dark:text-slate-300">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-                    <Mail className="h-4 w-4" />
-                  </span>
-                  <span>ft-osr@feitianpcb.com</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400">
-                    <Phone className="h-4 w-4" />
-                  </span>
-                  <span>+86 189 2742 6587</span>
-                </div>
-                <a
-                  href="https://wa.me/message/KOW2GMXJ7DKHG1"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-emerald-100 transition group"
-                >
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-[#25D366] text-white shadow-xs group-hover:scale-105 transition-transform">
-                    <WhatsAppIcon className="h-4.5 w-4.5" />
-                  </span>
-                  <span className="font-bold text-xs">WhatsApp: +86 189 2742 6587</span>
-                </a>
-
-                <div className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 mt-0.5">
-                    <Building2 className="h-4 w-4" />
-                  </span>
-                  <span className="text-[11px] font-medium leading-relaxed text-gray-600 dark:text-slate-400">
-                    Yanqian Industrial Cluster, Wuping, Fujian | Shenzhen Office: Fenghuang Zhi Gu, Baoan
-                  </span>
                 </div>
 
-                {/* FT Company Official Social Channels */}
-                <div className="pt-4 border-t border-gray-100 dark:border-slate-800">
+                <div className="mt-6 pt-5 border-t border-gray-200/70 dark:border-slate-800">
                   <SocialLinksRow />
                 </div>
               </div>
-            </div>
 
-            {/* Public Quick Inquiry Form */}
-            <form
-              onSubmit={handleContactSubmit}
-              className="rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-md lg:col-span-7"
-            >
-              <h3 className="text-base font-extrabold text-gray-900 dark:text-white mb-4">
-                {inquiryCopy?.title || "Ready to Start Your PCB or PCBA Build?"}
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400">{inquiryCopy?.nameLabel || "Your Name"} *</span>
-                  <input
-                    name="Name"
+              {/* Clean Minimal White Inquiry Form */}
+              <form
+                onSubmit={handleContactSubmit}
+                className="lg:col-span-7 rounded-2xl border border-gray-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8"
+              >
+                <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-5">
+                  {inquiryCopy?.title || "Send Your Project Inquiry"}
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="space-y-1.5 block">
+                    <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                      {inquiryCopy?.nameLabel || "Your Name"} *
+                    </span>
+                    <input
+                      name="Name"
+                      required
+                      className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-gray-900 dark:text-slate-100 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15"
+                      placeholder="John Doe"
+                    />
+                  </label>
+                  <label className="space-y-1.5 block">
+                    <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                      {inquiryCopy?.emailLabel || "Work Email"} *
+                    </span>
+                    <input
+                      name="Email"
+                      type="email"
+                      required
+                      className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-gray-900 dark:text-slate-100 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15"
+                      placeholder="john@company.com"
+                    />
+                  </label>
+                  <label className="space-y-1.5 block">
+                    <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                      {inquiryCopy?.phoneLabel || "Phone Number"}
+                    </span>
+                    <input
+                      name="Phone"
+                      type="tel"
+                      className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-gray-900 dark:text-slate-100 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15"
+                      placeholder="+1 555 123 4567"
+                    />
+                  </label>
+                  <label className="space-y-1.5 block">
+                    <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                      {inquiryCopy?.boardTypeLabel || "PCB Type"}
+                    </span>
+                    <select
+                      name="PCB Type"
+                      className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs text-gray-900 dark:text-slate-100 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15"
+                    >
+                      <option value="Standard Rigid PCB">Standard Rigid PCB</option>
+                      <option value="Any-Layer HDI PCB">Any-Layer HDI PCB</option>
+                      <option value="Flexible PCB (FPC)">Flexible PCB (FPC)</option>
+                      <option value="Rigid-Flex Circuit">Rigid-Flex Circuit</option>
+                      <option value="Aluminum Metal Core PCB">Aluminum Metal Core PCB</option>
+                      <option value="Heavy Copper PCB">Heavy Copper PCB</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="mt-4 space-y-1.5 block">
+                  <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                    {inquiryCopy?.requirementLabel || "Project Requirement"} *
+                  </span>
+                  <textarea
+                    name="Project Requirement"
                     required
-                    className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none transition focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                    placeholder="John Doe"
+                    rows={4}
+                    className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs text-gray-900 dark:text-slate-100 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15"
+                    placeholder="Board dimensions, layer count, quantity, surface finish, or target delivery..."
                   />
                 </label>
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400">{inquiryCopy?.emailLabel || "Work Email"} *</span>
-                  <input
-                    name="Email"
-                    type="email"
-                    required
-                    className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none transition focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                    placeholder="john@company.com"
-                  />
-                </label>
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400">{inquiryCopy?.phoneLabel || "Phone Number"}</span>
-                  <input
-                    name="Phone"
-                    type="tel"
-                    className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none transition focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                    placeholder="+1 555 123 4567"
-                  />
-                </label>
-                <label className="space-y-1 block">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400">{inquiryCopy?.boardTypeLabel || "PCB Type"}</span>
-                  <select
-                    name="PCB Type"
-                    className="h-10 w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none transition focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[11px] text-gray-400 dark:text-slate-500">
+                    Free CAM engineering DFM check included
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white transition disabled:opacity-60 cursor-pointer"
                   >
-                    <option value="Standard Rigid PCB">Standard Rigid PCB</option>
-                    <option value="Turnkey PCB Assembly (PCBA)">Turnkey PCB Assembly (PCBA)</option>
-                    <option value="Flexible PCB (FPC)">Flexible PCB (FPC)</option>
-                    <option value="Rigid-Flex Circuit">Rigid-Flex Circuit</option>
-                    <option value="Aluminum Metal Core PCB">Aluminum Metal Core PCB</option>
-                    <option value="HDI Microvia PCB">HDI Microvia PCB</option>
-                  </select>
-                </label>
-              </div>
-
-              <label className="mt-3 block space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-slate-400">{inquiryCopy?.requirementLabel || "Project Requirement"} *</span>
-                <textarea
-                  name="Project Requirement"
-                  required
-                  rows={4}
-                  className="w-full rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs font-semibold text-gray-800 dark:text-slate-100 outline-none transition placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                  placeholder="Layer count, dimensions, quantity, surface finish, and timeline..."
-                />
-              </label>
-
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <Link
-                  href="/pcb-quote"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-gray-700 dark:text-slate-300 transition hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400"
-                >
-                  <UploadCloud className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  Detailed PCB Quote Calculator
-                </Link>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-xs font-extrabold text-white shadow-md shadow-emerald-600/30 transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {isSubmitting ? (inquiryCopy?.submitting || "Sending Inquiry & Requesting Review...") : (inquiryCopy?.submitBtn || "Send Inquiry & Request DFM Review")}
-                  <Zap className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </form>
+                    <span>
+                      {isSubmitting
+                        ? inquiryCopy?.submitting || "Sending..."
+                        : inquiryCopy?.submitBtn || "Send Inquiry & Request DFM Review"}
+                    </span>
+                    <ArrowRight className="size-3.5" />
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

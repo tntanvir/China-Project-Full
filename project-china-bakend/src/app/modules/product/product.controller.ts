@@ -27,6 +27,28 @@ const getEngineeringGuides = catchAsync(async (_req: Request, res: Response) => 
     });
 });
 
+const getSiteVideos = catchAsync(async (_req: Request, res: Response) => {
+    const result = await AdminService.getSiteVideos();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Site YouTube videos fetched successfully",
+        data: result,
+    });
+});
+
+const getHomepageContent = catchAsync(async (_req: Request, res: Response) => {
+    const result = await AdminService.getHomepageContent();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Homepage content fetched successfully",
+        data: result,
+    });
+});
+
 const createProduct = catchAsync(async (req: Request, res: Response) => {
     const result = await ProductService.createProduct(req.body, req.files);
 
@@ -100,6 +122,8 @@ const deleteProduct = catchAsync(async (req: Request, res: Response) => {
 export const ProductController = {
     getCatalogFamilies,
     getEngineeringGuides,
+    getSiteVideos,
+    getHomepageContent,
     createProduct,
     getAllProducts,
     getProductById,

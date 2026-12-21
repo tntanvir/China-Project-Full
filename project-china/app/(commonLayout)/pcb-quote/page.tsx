@@ -305,6 +305,22 @@ function PCBQuoteContent() {
     }
   }, [currentUser]);
 
+  // Pre-populate quote specs from Online Gerber Viewer query parameters
+  useEffect(() => {
+    if (!searchParams) return;
+    const qpLength = searchParams.get("length");
+    const qpWidth = searchParams.get("width");
+    const qpLayers = searchParams.get("layers");
+    const qpMask = searchParams.get("solderMask");
+    const qpFinish = searchParams.get("surfaceFinish");
+
+    if (qpLength && Number.isFinite(parseFloat(qpLength))) setLength(qpLength);
+    if (qpWidth && Number.isFinite(parseFloat(qpWidth))) setWidth(qpWidth);
+    if (qpLayers) setLayers(qpLayers);
+    if (qpMask) setSolderMask(qpMask);
+    if (qpFinish) setSurfaceFinish(qpFinish);
+  }, [searchParams]);
+
   // Restore quote specifications from sessionStorage on mount
   useEffect(() => {
     if (typeof window === "undefined") return;

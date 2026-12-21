@@ -422,6 +422,100 @@ const resetEngineeringGuides = catchAsync(async (req: Request, res: Response) =>
     });
 });
 
+const getSiteVideos = catchAsync(async (_req: Request, res: Response) => {
+    const result = await AdminService.getSiteVideos();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Site YouTube videos fetched successfully.",
+        data: result,
+    });
+});
+
+const createSiteVideo = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.createSiteVideo(req.body, actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.CREATED,
+        success: true,
+        message: "YouTube video added successfully.",
+        data: result,
+    });
+});
+
+const updateSiteVideo = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.updateSiteVideo(String(req.params.id), req.body, actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "YouTube video updated successfully.",
+        data: result,
+    });
+});
+
+const deleteSiteVideo = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.deleteSiteVideo(String(req.params.id), actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "YouTube video deleted successfully.",
+        data: result,
+    });
+});
+
+const resetSiteVideos = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.resetSiteVideos(actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "YouTube videos restored to defaults.",
+        data: result,
+    });
+});
+
+const getHomepageContent = catchAsync(async (_req: Request, res: Response) => {
+    const result = await AdminService.getHomepageContent();
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Homepage content fetched successfully.",
+        data: result,
+    });
+});
+
+const updateHomepageContent = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.updateHomepageContent(req.body, actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Homepage content saved successfully.",
+        data: result,
+    });
+});
+
+const resetHomepageContent = catchAsync(async (req: Request, res: Response) => {
+    const actor = (req as Request & { user?: { email?: string; id?: string } }).user;
+    const result = await AdminService.resetHomepageContent(actor?.email || actor?.id);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Homepage content restored to defaults.",
+        data: result,
+    });
+});
+
 export const AdminController = {
     getOverview,
     getCustomers,
@@ -459,4 +553,12 @@ export const AdminController = {
     updateEngineeringGuide,
     deleteEngineeringGuide,
     resetEngineeringGuides,
+    getSiteVideos,
+    createSiteVideo,
+    updateSiteVideo,
+    deleteSiteVideo,
+    resetSiteVideos,
+    getHomepageContent,
+    updateHomepageContent,
+    resetHomepageContent,
 };

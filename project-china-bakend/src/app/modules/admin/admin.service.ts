@@ -835,6 +835,19 @@ import {
     sanitizeEngineeringGuide,
     type EngineeringGuideItem,
 } from "../../shared/engineeringGuides";
+import {
+    DEFAULT_SITE_VIDEOS,
+    SITE_VIDEOS_SETTING_KEY,
+    mergeSiteVideos,
+    sanitizeSiteVideo,
+    type SiteVideoItem,
+} from "../../shared/siteVideos";
+import {
+    DEFAULT_HOMEPAGE_CONTENT,
+    HOMEPAGE_CONTENT_SETTING_KEY,
+    mergeHomepageContent,
+    type HomepageContentConfig,
+} from "../../shared/homepageContent";
 
 const normalizeCatalogPayload = async (
     payload: Record<string, any>,
@@ -1013,6 +1026,131 @@ const resetEngineeringGuides = async (updatedBy?: string) => {
     return DEFAULT_ENGINEERING_GUIDES;
 };
 
+const getSiteVideos = async (): Promise<SiteVideoItem[]> => {
+    const row = await prisma.systemSetting.findUnique({
+        where: { key: SITE_VIDEOS_SETTING_KEY },
+    });
+    return mergeSiteVideos(row?.value);
+};
+
+const saveSiteVideos = async (items: SiteVideoItem[], updatedBy?: string) => {
+    await prisma.systemSetting.upsert({
+        where: { key: SITE_VIDEOS_SETTING_KEY },
+        update: {
+            value: items as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+        create: {
+            key: SITE_VIDEOS_SETTING_KEY,
+            value: items as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+    });
+};
+
+const createSiteVideo = async (payload: Record<string, any>, updatedBy?: string) => {
+    const current = await getSiteVideos();
+    const item = sanitizeSiteVideo(payload);
+    if (!item.title) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "Video title is required.");
+    }
+    const next = [...current, item];
+    await saveSiteVideos(next, updatedBy);
+    return item;
+};
+
+const updateSiteVideo = async (id: string, payload: Record<string, any>, updatedBy?: string) => {
+    const current = await getSiteVideos();
+    const index = current.findIndex((item) => item.id === id || item.slotKey === id);
+    if (index === -1) {
+        throw new ApiError(httpStatus.NOT_FOUND, "Video entry not found.");
+    }
+    const updated = sanitizeSiteVideo(payload, current[index]);
+    const next = [...current];
+    next[index] = updated;
+    await saveSiteVideos(next, updatedBy);
+    return updated;
+};
+
+const deleteSiteVideo = async (id: string, updatedBy?: string) => {
+    const current = await getSiteVideos();
+    const target = current.find((item) => item.id === id);
+    if (!target) {
+        throw new ApiError(httpStatus.NOT_FOUND, "Video entry not found.");
+    }
+    if (target.isCore) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "Core website video slots cannot be deleted — edit their YouTube URL instead.");
+    }
+    const next = current.filter((item) => item.id !== id);
+    await saveSiteVideos(next, updatedBy);
+    return { deletedId: id };
+};
+
+const resetSiteVideos = async (updatedBy?: string) => {
+    await saveSiteVideos(DEFAULT_SITE_VIDEOS, updatedBy);
+    return DEFAULT_SITE_VIDEOS;
+};
+
+const getHomepageContent = async (): Promise<HomepageContentConfig> => {
+    const row = await prisma.systemSetting.findUnique({
+        where: { key: HOMEPAGE_CONTENT_SETTING_KEY },
+    });
+    return mergeHomepageContent(row?.value);
+};
+
+const updateHomepageContent = async (
+    payload: Partial<HomepageContentConfig>,
+    updatedBy?: string,
+): Promise<HomepageContentConfig> => {
+    const current = await getHomepageContent();
+    const merged = mergeHomepageContent({
+        ...current,
+        ...payload,
+        cleanroom: { ...current.cleanroom, ...(payload.cleanroom || {}) },
+        advantages: { ...current.advantages, ...(payload.advantages || {}) },
+        process: { ...current.process, ...(payload.process || {}) },
+        reviews: { ...current.reviews, ...(payload.reviews || {}) },
+        contact: { ...current.contact, ...(payload.contact || {}) },
+        visibility: { ...current.visibility, ...(payload.visibility || {}) },
+    });
+
+    await prisma.systemSetting.upsert({
+        where: { key: HOMEPAGE_CONTENT_SETTING_KEY },
+        update: {
+            value: merged as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+        create: {
+            key: HOMEPAGE_CONTENT_SETTING_KEY,
+            value: merged as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+    });
+    return merged;
+};
+
+const resetHomepageContent = async (updatedBy?: string): Promise<HomepageContentConfig> => {
+    await prisma.systemSetting.upsert({
+        where: { key: HOMEPAGE_CONTENT_SETTING_KEY },
+        update: {
+            value: DEFAULT_HOMEPAGE_CONTENT as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+        create: {
+            key: HOMEPAGE_CONTENT_SETTING_KEY,
+            value: DEFAULT_HOMEPAGE_CONTENT as unknown as object,
+            group: "CONTENT",
+            updatedBy,
+        },
+    });
+    return DEFAULT_HOMEPAGE_CONTENT;
+};
+
 const getPricingConfig = async () => {
     const row = await prisma.systemSetting.findUnique({
         where: { key: QUOTE_PRICING_SETTING_KEY },
@@ -1076,4 +1214,12 @@ export const AdminService = {
     updateEngineeringGuide,
     deleteEngineeringGuide,
     resetEngineeringGuides,
+    getSiteVideos,
+    createSiteVideo,
+    updateSiteVideo,
+    deleteSiteVideo,
+    resetSiteVideos,
+    getHomepageContent,
+    updateHomepageContent,
+    resetHomepageContent,
 };

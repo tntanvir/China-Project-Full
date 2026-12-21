@@ -3,14 +3,13 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ShoppingCart, Heart, Star } from "lucide-react";
+import { ShoppingCart, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-
 import { toast } from "sonner";
 import type { IProduct } from "@/services/product.service";
 import { useCartStore } from "@/store/cartStore";
 
-const DEFAULT_PCB_IMAGE = "/images/generated/rigid_pcb.png";
+const DEFAULT_PCB_IMAGE = "/images/generated/bare_rigid_pcb.png";
 
 export function ProductCard({ product }: { product: IProduct }) {
   const addItem = useCartStore((state) => state.addItem);
@@ -26,89 +25,85 @@ export function ProductCard({ product }: { product: IProduct }) {
   const discountPrice = product.price ? product.price * 0.9 : 0;
 
   return (
-    <article className="premium-card group relative flex flex-col overflow-hidden transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-premium">
+    <article className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200/75 dark:border-slate-800/80 bg-white dark:bg-slate-900/70 transition-all duration-200 hover:border-gray-300 dark:hover:border-slate-700 hover:shadow-md dark:hover:shadow-none">
       <Link href={`/products/${product.slug}`} className="block" aria-label={`View ${product.name}`}>
-        <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-          <Image 
+        <div className="relative aspect-[16/10] overflow-hidden bg-gray-100 dark:bg-slate-800">
+          <Image
             src={imgSrc}
-            alt={product.name} 
-            fill 
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw" 
-            className="object-cover transition-transform duration-700 group-hover:scale-110" 
+            alt={product.name}
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             onError={() => setImgSrc(DEFAULT_PCB_IMAGE)}
           />
-          
-          {product.isFeatured && (
-            <div className="absolute left-3 top-3 rounded-full bg-[image:var(--gradient-primary)] px-3 py-1 text-xs font-bold text-primary-foreground shadow-lg">
-              Featured
-            </div>
-          )}
-
-          <button 
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              toast.success(`${product.name} added to wishlist`);
-            }}
-            className="absolute right-3 top-3 rounded-full border border-border/70 bg-background/70 p-2 text-muted-foreground backdrop-blur-md transition-colors hover:border-primary/50 hover:text-primary"
-          >
-            <Heart className="w-4 h-4" />
-          </button>
         </div>
       </Link>
 
-      <div className="flex flex-1 flex-col p-6 relative z-10">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="truncate font-medium text-emerald-600 dark:text-emerald-400">
             {product.category}
           </span>
-          <div className="flex items-center text-warning text-xs font-bold">
-            <Star className="mr-1 h-3 w-3 fill-warning" />
-            {product.rating || "5.0"} <span className="ml-1 font-normal text-muted-foreground">({product.reviewCount || 0})</span>
-          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-gray-500 dark:text-slate-400">
+            <Star className="size-3 fill-amber-400 text-amber-400" />
+            {product.rating || "5.0"}
+          </span>
         </div>
 
-        <Link href={`/products/${product.slug}`} className="mb-2 line-clamp-1 text-xl font-black tracking-tight text-foreground transition-colors hover:text-primary">
+        <Link
+          href={`/products/${product.slug}`}
+          className="mt-1 line-clamp-1 text-[15px] font-semibold tracking-tight text-gray-900 dark:text-white transition-colors hover:text-emerald-600 dark:hover:text-emerald-400"
+        >
           {product.name}
         </Link>
-        
-        <p className="mb-4 line-clamp-2 flex-1 text-sm leading-relaxed text-muted-foreground">
-          {product.description || "High-quality precision bare PCB engineered for maximum performance and durability in critical applications."}
+
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
+          {product.description ||
+            "Precision bare PCB engineered for clean signal integrity and rapid prototyping."}
         </p>
 
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <p className="mb-1 text-xs text-muted-foreground">Starting at</p>
-            <div className="flex items-baseline gap-2">
-              <p className="text-2xl font-black text-foreground">${discountPrice.toFixed(2)}</p>
-              {product.price ? <p className="text-sm text-muted-foreground line-through">${product.price.toFixed(2)}</p> : null}
-            </div>
+        <div className="mt-auto pt-4 flex items-end justify-between gap-3">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-lg font-bold tracking-tight text-gray-900 dark:text-white">
+              ${discountPrice.toFixed(2)}
+            </span>
+            {product.price ? (
+              <span className="text-xs text-gray-400 line-through">
+                ${product.price.toFixed(2)}
+              </span>
+            ) : null}
           </div>
-          <div className="text-right">
-            <p className="mb-1 text-xs text-muted-foreground">Status</p>
-            <p className={`text-sm font-bold ${(product.stock || 0) > 0 ? "text-success" : "text-error"}`}>
-              {(product.stock || 0) > 0 ? "In Stock" : "Out of Stock"}
-            </p>
-          </div>
+
+          <span
+            className={`text-[11px] font-medium ${
+              (product.stock || 0) > 0
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-rose-500"
+            }`}
+          >
+            {(product.stock || 0) > 0 ? "In Stock" : "Out of Stock"}
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 mt-auto">
-          <Button 
+        <div className="mt-3.5 grid grid-cols-2 gap-2">
+          <Button
             onClick={handleAddToCart}
             type="button"
-            variant="outline" 
-            className="w-full rounded-xl"
+            variant="outline"
+            size="sm"
+            className="h-9 rounded-lg text-xs font-medium"
           >
-            <ShoppingCart className="w-4 h-4 mr-2" /> Add
+            <ShoppingCart className="mr-1.5 size-3.5" />
+            Add
           </Button>
-          <Button 
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               handleAddToCart();
               window.location.href = "/checkout";
             }}
-            className="w-full rounded-xl font-bold"
+            className="h-9 rounded-lg bg-gray-900 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-xs font-semibold text-white"
           >
             Buy Now
           </Button>
