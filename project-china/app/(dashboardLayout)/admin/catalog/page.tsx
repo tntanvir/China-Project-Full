@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   Clock3,
@@ -11,9 +11,11 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { TablePagination } from "@/components/module/Dashboard/TablePagination";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -64,6 +66,9 @@ export default function AdminCatalogPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>(CATALOG_PRESET_IMAGES[0].url);
   const [filterCategory, setFilterCategory] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const loadItems = async () => {
     try {
@@ -192,8 +197,34 @@ export default function AdminCatalogPage() {
     }
   };
 
-  const visibleItems =
-    filterCategory === "ALL" ? items : items.filter((item) => item.category === filterCategory);
+  const visibleItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchesCat = filterCategory === "ALL" || item.category === filterCategory;
+      const matchesSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.badge.toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    });
+  }, [items, filterCategory, search]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = useMemo(
+    () => visibleItems.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [visibleItems, safePage, pageSize]
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterCategory, search, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const uniqueCategories = Array.from(new Set([...CATALOG_CATEGORIES, ...items.map((i) => i.category)]));
 
@@ -419,111 +450,178 @@ export default function AdminCatalogPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Category Filter */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setFilterCategory("ALL")}
-          className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-            filterCategory === "ALL"
-              ? "bg-emerald-600 text-white"
-              : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
-          }`}
-        >
-          All ({items.length})
-        </button>
-        {uniqueCategories.map((cat) => {
-          const count = items.filter((it) => it.category === cat).length;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setFilterCategory(cat)}
-              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                filterCategory === cat
-                  ? "bg-emerald-600 text-white"
-                  : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              {cat} ({count})
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Product Grid */}
-      {loading ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-12 text-center text-xs text-slate-500">
-          Loading catalog items...
+      {/* Search & Category Filter */}
+      <div className="space-y-3">
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search catalog families by title, category, or badge..."
+            className="h-9 pl-9 text-xs bg-white dark:bg-[#0b1220]"
+          />
         </div>
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {visibleItems.map((item) => {
-            const imgSrc = resolveCatalogImageUrl(item.imageUrl);
-            const isDynamicUpload = imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterCategory("ALL")}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+              filterCategory === "ALL"
+                ? "bg-emerald-600 text-white"
+                : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            All ({items.length})
+          </button>
+          {uniqueCategories.map((cat) => {
+            const count = items.filter((it) => it.category === cat).length;
             return (
-              <article
-                key={item.id}
-                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] shadow-xs"
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setFilterCategory(cat)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  filterCategory === cat
+                    ? "bg-emerald-600 text-white"
+                    : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
               >
-                <div>
-                  <div className="relative aspect-[16/9] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <Image
-                      src={imgSrc}
-                      alt={item.title}
-                      fill
-                      unoptimized={isDynamicUpload}
-                      sizes="400px"
-                      className="object-cover"
-                    />
-                    <span className="absolute left-3 top-3 rounded-md bg-slate-900/90 px-2.5 py-1 text-[10px] font-black text-white">
-                      {item.badge}
-                    </span>
-                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                      <Clock3 className="size-2.5" />
-                      {item.turnaround}
-                    </span>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                      {item.category}
-                    </div>
-                    <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{item.description}</p>
-
-                    <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 p-2.5 text-[11px]">
-                      {item.specs.slice(0, 4).map((s, idx) => (
-                        <div key={idx} className="truncate">
-                          <span className="text-[10px] text-slate-400 block">{s.label}</span>
-                          <span className="font-bold text-slate-800 dark:text-slate-200">{s.value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100 dark:border-slate-800 p-3 flex items-center justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/40">
-                  <Button type="button" size="sm" variant="outline" onClick={() => openEditForm(item)} className="h-8 text-xs font-bold gap-1">
-                    <Pencil className="size-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDelete(item)}
-                    className="h-8 text-xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40 gap-1"
-                  >
-                    <Trash2 className="size-3.5" />
-                    Delete
-                  </Button>
-                </div>
-              </article>
+                {cat} ({count})
+              </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Catalog List View (Table) with Pagination */}
+      {loading ? (
+        <div className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] text-xs text-slate-500">
+          <Loader2 className="size-6 animate-spin text-emerald-600" />
+          <span>Loading catalog items...</span>
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0b1220] py-14 text-center text-xs text-slate-500">
+          No catalog items match your search or category filter.
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="px-4 py-3.5 w-[34%]">Product Family</th>
+                  <th className="px-3 py-3.5">Category</th>
+                  <th className="px-3 py-3.5">Badge</th>
+                  <th className="px-3 py-3.5">Turnaround</th>
+                  <th className="px-3 py-3.5">Key Specs</th>
+                  <th className="px-4 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {paginatedItems.map((item) => {
+                  const imgSrc = resolveCatalogImageUrl(item.imageUrl);
+                  const isDynamicUpload =
+                    imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
+                  return (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/40"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative h-12 w-18 shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                            <Image
+                              src={imgSrc}
+                              alt={item.title}
+                              fill
+                              unoptimized={isDynamicUpload}
+                              sizes="72px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-[13px] text-slate-900 dark:text-white max-w-[260px]">
+                              {item.title}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400 max-w-[260px]">
+                              {item.subtitle || item.description}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          {item.category}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-md bg-slate-900 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-black text-white">
+                          {item.badge}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                          <Clock3 className="size-3" />
+                          {item.turnaround.replace(/^⚡\s*/, "")}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3">
+                        <div className="space-y-0.5 text-[11px] max-w-[200px]">
+                          {item.specs.slice(0, 2).map((s, idx) => (
+                            <div key={idx} className="truncate">
+                              <span className="text-slate-400">{s.label}:</span>{" "}
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                {s.value}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditForm(item)}
+                            className="h-8 text-xs font-bold gap-1 rounded-lg"
+                          >
+                            <Pencil className="size-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDelete(item)}
+                            className="h-8 text-xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40 gap-1 rounded-lg"
+                          >
+                            <Trash2 className="size-3.5" />
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePagination
+            totalItems={visibleItems.length}
+            currentPage={safePage}
+            pageSize={pageSize}
+            itemLabel="catalog items"
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
     </div>

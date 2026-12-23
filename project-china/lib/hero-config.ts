@@ -7,9 +7,18 @@ import {
 } from "@/lib/quote-pricing";
 
 export function resolveHeroImageUrl(imageUrl?: string): string {
-  if (!imageUrl) return "/images/generated/pcb1.png";
+  const fallback = "/images/generated/bare_rigid_pcb.png";
+  if (!imageUrl) return fallback;
   if (imageUrl.startsWith("/uploads/")) {
     return `${getBackendOrigin()}${imageUrl}`;
+  }
+  if (
+    /smt_assembly|tht_assembly|\/images\/pcba\/|\/categories\/pcb-assembly\/|\/generated\/pcb[12]\.png|\/pcbimage\/|\/image\/pcb|images\.unsplash\.com/i.test(
+      imageUrl
+    ) &&
+    !(/^https?:\/\//i.test(imageUrl) && !/images\.unsplash\.com/i.test(imageUrl))
+  ) {
+    return fallback;
   }
   return imageUrl;
 }
@@ -161,7 +170,7 @@ export const DEFAULT_HERO_SECTION_CONFIG: HeroSectionConfig = {
       priceText: "$8.00",
       title: "SMD Stencil & SMT",
       subtitle: "Free CAM DFM Check",
-      imageUrl: "/images/generated/smt_assembly.png",
+      imageUrl: "/images/generated/bare_blue_enig_pcb.jpg",
       serviceId: "smt-stencil",
     },
   ],
@@ -181,20 +190,20 @@ export const DEFAULT_HERO_SECTION_CONFIG: HeroSectionConfig = {
       description:
         "Laser microvias, blind & buried vias, controlled impedance (±5%), and IPC Class 2/3 production lines.",
       specs: ["Min Trace: 3/3 mil", "Min Hole: 0.15mm", "ENIG / Lead-Free"],
-      imageUrl: "/images/generated/pcb1.png",
+      imageUrl: "/images/generated/bare_rigid_pcb.png",
       ctaLabel: "Configure PCB Quote",
       ctaHref: "/pcb-quote",
     },
     {
       id: "slide-smt",
-      label: "SMT Assembly",
-      badge: "Turnkey PCBA · Zero MOQ",
-      title: "Automated SMT & Through-Hole PCBA Lines",
+      label: "HDI Microvia",
+      badge: "Any-Layer HDI · Zero MOQ",
+      title: "High-Density ENIG & Laser Microvia Bare PCBs",
       description:
-        "High-speed Fuji & Yamaha placement lines with 3D SPI, 3D AOI, X-Ray BGA inspection, and genuine BOM sourcing.",
-      specs: ["0201 Passives", "0.3mm BGA Pitch", "X-Ray & ICT Tested"],
-      imageUrl: "/images/generated/smt_assembly.png",
-      ctaLabel: "Request PCBA Quote",
+        "Fine-line laser microvias, stacked via-in-pad (VIPPO), and flat 24K ENIG gold BGA pads with 100% flying probe E-test.",
+      specs: ["3/3 mil Trace", "0.075mm Microvia", "100% E-Tested"],
+      imageUrl: "/images/generated/bare_blue_enig_pcb.jpg",
+      ctaLabel: "Configure PCB Quote",
       ctaHref: "/pcb-quote",
     },
     {
@@ -205,7 +214,7 @@ export const DEFAULT_HERO_SECTION_CONFIG: HeroSectionConfig = {
       description:
         "High bend-radius DuPont Pyralux polyimide circuits built for wearables, medical instruments, and robotics.",
       specs: ["1-8 Flex Layers", "Polyimide PI", ">100k Flex Cycles"],
-      imageUrl: "/images/generated/rigid_flex_pcb.png",
+      imageUrl: "/images/generated/bare_rigid_flex.png",
       ctaLabel: "Explore Rigid-Flex",
       ctaHref: "/capability/flex-pcb",
     },
@@ -217,7 +226,7 @@ export const DEFAULT_HERO_SECTION_CONFIG: HeroSectionConfig = {
       description:
         "Low-loss Rogers 4350B/4003C laminates and 1–4 W/m·K insulated metal substrates for RF and power modules.",
       specs: ["Rogers 4350B / 4003C", "1-4 W/m·K IMS", "Controlled Dk"],
-      imageUrl: "/images/generated/high_freq_pcb.png",
+      imageUrl: "/images/generated/bare_rogers_rf.png",
       ctaLabel: "View Capabilities",
       ctaHref: "/capability/metal-core",
     },

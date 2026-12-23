@@ -516,6 +516,17 @@ const resetHomepageContent = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const uploadSiteMedia = catchAsync(async (req: Request, res: Response) => {
+    const result = await AdminService.uploadSiteMedia(req.file);
+
+    sendResponse(res, {
+        statusCode: httpStatus.OK,
+        success: true,
+        message: "Image uploaded successfully.",
+        data: result,
+    });
+});
+
 export const AdminController = {
     getOverview,
     getCustomers,
@@ -561,4 +572,5 @@ export const AdminController = {
     getHomepageContent,
     updateHomepageContent,
     resetHomepageContent,
+    uploadSiteMedia,
 };

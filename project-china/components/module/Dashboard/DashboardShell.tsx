@@ -131,6 +131,7 @@ const superAdminNavGroups = [
     items: [
       { label: "Hero & Quote Studio", href: "/super-admin/hero-quote", icon: Sparkles },
       { label: "Homepage CMS", href: "/admin/homepage", icon: LayoutTemplate },
+      { label: "Products Catalog", href: "/admin/products", icon: Boxes },
       { label: "Global Payments", href: "/super-admin/payments", icon: CreditCard },
       { label: "Manufacturing Catalog", href: "/admin/catalog", icon: Layers3 },
       { label: "Engineering Insights", href: "/admin/insights", icon: BookOpen },

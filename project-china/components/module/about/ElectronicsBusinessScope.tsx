@@ -30,6 +30,12 @@ import {
   Microscope,
 } from "lucide-react";
 import { useLanguage } from "@/components/providers/language-provider";
+import {
+  DEFAULT_SITE_IMAGES,
+  resolveSiteImageUrl,
+  type SiteImagesConfig,
+} from "@/lib/homepage-content";
+import { HomepageService } from "@/services/homepage.service";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -82,7 +88,7 @@ export const BUSINESS_SCOPE_ITEMS: BusinessScopeItem[] = [
     specsZh: ["板层范围: 1-32层刚性FR4", "最小线宽线距: 3/3 mil", "特性阻抗: ±5%", "加急交期: 24-48小时"],
     placeholderText: "PCB+Design+Photo",
     placeholderUrl: "https://placehold.co/320x220?text=Bare+PCB+Design+Photo",
-    imageUrl: "/images/generated/rigid_pcb.png",
+    imageUrl: "/images/generated/bare_rigid_pcb.png",
     icon: Layers,
     tagEn: "Bare PCB Prototyping",
     tagZh: "裸板设计与工程打样",
@@ -114,7 +120,7 @@ export const BUSINESS_SCOPE_ITEMS: BusinessScopeItem[] = [
     specsZh: ["100% 网表通断测试", "高压绝缘: 250V-500V", "四线开尔文微欧姆测量", "验收规范: IPC-6012 Class 3"],
     placeholderText: "PCB+Testing+Photo",
     placeholderUrl: "https://placehold.co/320x220?text=Bare+PCB+Testing+Photo",
-    imageUrl: "/images/categories/pcb-manufacture/testing-1.jpg",
+    imageUrl: "/images/cleanroom/aoi-flying-probe.jpg",
     icon: Wrench,
     tagEn: "Bare Board Inspection & E-Test",
     tagZh: "裸板电测与出厂品控",
@@ -146,7 +152,7 @@ export const BUSINESS_SCOPE_ITEMS: BusinessScopeItem[] = [
     specsZh: ["主流覆铜板: 生益 S1000-2M", "射频板材: 罗杰斯 4350B/4003C", "铜厚范围: 1/3oz - 12oz", "品质溯源: 100% 原厂COC"],
     placeholderText: "PCB+Materials+Photo",
     placeholderUrl: "https://placehold.co/320x220?text=Bare+PCB+Materials+Photo",
-    imageUrl: "/images/generated/pcb2.png",
+    imageUrl: "/images/generated/bare_rogers_rf.png",
     icon: Boxes,
     tagEn: "Bare PCB Substrates & CCL",
     tagZh: "高精裸板基材与覆铜板",
@@ -178,7 +184,7 @@ export const BUSINESS_SCOPE_ITEMS: BusinessScopeItem[] = [
     specsZh: ["任意阶HDI: 1-4阶激光叠孔", "微盲孔径: 0.10mm", "柔性层数: 1-8层聚酰亚胺", "弯折寿命: >10万次"],
     placeholderText: "HDI+Flex+PCB+Photo",
     placeholderUrl: "https://placehold.co/320x220?text=Bare+Flex+PCB+Photo",
-    imageUrl: "/images/generated/flexible_pcb.png",
+    imageUrl: "/images/generated/bare_hdi_pcb.png",
     icon: Microchip,
     tagEn: "HDI & Flex Bare Circuit Boards",
     tagZh: "HDI与柔性裸板研发",
@@ -191,6 +197,30 @@ export default function ElectronicsBusinessScope() {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeImage, setActiveImage] = useState<BusinessScopeItem | null>(null);
+  const [siteImages, setSiteImages] = useState<SiteImagesConfig>(DEFAULT_SITE_IMAGES);
+
+  useEffect(() => {
+    let active = true;
+    HomepageService.getPublicContent().then((cfg) => {
+      if (active && cfg?.siteImages) setSiteImages(cfg.siteImages);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const scopedItems = useMemo(() => {
+    const map: Record<string, string> = {
+      "pcb-design": resolveSiteImageUrl(siteImages.aboutScopeDesign, DEFAULT_SITE_IMAGES.aboutScopeDesign),
+      "device-repair": resolveSiteImageUrl(siteImages.aboutScopeTesting, DEFAULT_SITE_IMAGES.aboutScopeTesting),
+      "component-sourcing": resolveSiteImageUrl(siteImages.aboutScopeMaterials, DEFAULT_SITE_IMAGES.aboutScopeMaterials),
+      "embedded-systems": resolveSiteImageUrl(siteImages.aboutScopeHdi, DEFAULT_SITE_IMAGES.aboutScopeHdi),
+    };
+    return BUSINESS_SCOPE_ITEMS.map((item) => ({
+      ...item,
+      imageUrl: map[item.id] || resolveSiteImageUrl(item.imageUrl),
+    }));
+  }, [siteImages]);
 
   const isZh = locale === "zh";
 
@@ -208,7 +238,7 @@ export default function ElectronicsBusinessScope() {
 
   // Filter items by category tab and live search keyword
   const filteredItems = useMemo(() => {
-    return BUSINESS_SCOPE_ITEMS.filter((item) => {
+    return scopedItems.filter((item) => {
       const matchesCategory = activeCategory === "all" || item.category === activeCategory;
       if (!matchesCategory) return false;
 
@@ -221,7 +251,7 @@ export default function ElectronicsBusinessScope() {
       );
       return titleMatch || descMatch || capMatch;
     });
-  }, [activeCategory, searchQuery, isZh]);
+  }, [activeCategory, searchQuery, isZh, scopedItems]);
 
   const categories = [
     { id: "all", labelEn: "All Scope Pillars (4)", labelZh: "全范围业务 (4)" },

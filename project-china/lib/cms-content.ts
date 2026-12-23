@@ -80,11 +80,21 @@ export type CmsPageContent = {
 };
 
 const imagePool = [
-  "/image/pcb1.jpg",
-  "/image/pcb2.jpg",
-  "/image/pcb3.jpg",
-  "/image/pcb4.jpg",
-  "/image/pcb5.jpg",
+  "/images/generated/bare_rigid_pcb.png",
+  "/images/generated/bare_blue_enig_pcb.jpg",
+  "/images/generated/bare_black_gold_fingers.jpg",
+  "/images/generated/bare_red_impedance_pcb.jpg",
+  "/images/generated/bare_pcb_panel_array.jpg",
+  "/images/generated/bare_hdi_pcb.png",
+  "/images/generated/bare_heavy_copper.png",
+  "/images/generated/bare_flex_fpc.png",
+  "/images/generated/bare_rigid_flex.png",
+  "/images/generated/bare_aluminum_mcpcb.png",
+  "/images/generated/bare_rogers_rf.png",
+  "/images/cleanroom/ldi-cleanroom.jpg",
+  "/images/cleanroom/cnc-laser-drilling.jpg",
+  "/images/cleanroom/vcp-enig-plating.jpg",
+  "/images/cleanroom/aoi-flying-probe.jpg",
 ];
 
 function slugify(value: string) {
@@ -239,17 +249,22 @@ export function getCmsPageContent(sectionSlug: string, pageSlug: string): CmsPag
   const intent = getIntent(sectionTitle, pageTitle);
   const gallerySrcs = pickImages(`${sectionSlug}-${pageSlug}`);
   
-  // Dynamic Image Logic
+  // Dynamic Image Logic (strictly bare PCB photography — skip legacy PCBA folders)
+  const isPcbaImageSection =
+    sectionSlug === "pcb-assembly" ||
+    pageSlug === "smt" ||
+    pageSlug === "testing" ||
+    pageSlug === "pcba-products";
   const custom1 = `/images/categories/${sectionSlug}/${pageSlug}-1.jpg`;
   const custom2 = `/images/categories/${sectionSlug}/${pageSlug}-2.jpg`;
   const custom3 = `/images/categories/${sectionSlug}/${pageSlug}-3.jpg`;
   const customOld = `/images/categories/${sectionSlug}/${pageSlug}.jpg`;
-  
+
   const basePath = path.join(process.cwd(), "public");
-  const hasCustom1 = fs.existsSync(path.join(basePath, custom1));
-  const hasCustom2 = fs.existsSync(path.join(basePath, custom2));
-  const hasCustom3 = fs.existsSync(path.join(basePath, custom3));
-  const hasCustomOld = fs.existsSync(path.join(basePath, customOld));
+  const hasCustom1 = !isPcbaImageSection && fs.existsSync(path.join(basePath, custom1));
+  const hasCustom2 = !isPcbaImageSection && fs.existsSync(path.join(basePath, custom2));
+  const hasCustom3 = !isPcbaImageSection && fs.existsSync(path.join(basePath, custom3));
+  const hasCustomOld = !isPcbaImageSection && fs.existsSync(path.join(basePath, customOld));
 
   const featuredSrc = hasCustom1 ? custom1 : (hasCustomOld ? customOld : gallerySrcs[0]);
   const split1Src = hasCustom1 ? custom1 : (hasCustomOld ? customOld : gallerySrcs[0]);

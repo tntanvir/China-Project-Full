@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -37,6 +37,7 @@ import { GuidesService } from "@/services/guides.service";
 import { HomepageService } from "@/services/homepage.service";
 import {
   DEFAULT_HOMEPAGE_CONTENT,
+  resolveSiteImageUrl,
   type HomepageContentConfig,
 } from "@/lib/homepage-content";
 import {
@@ -170,6 +171,13 @@ export default function PremiumWupingHomepage({
   }, []);
 
   const { stats, cleanroom, advantages, process, reviews, contact, visibility } = homeContent;
+  const featuredHomeProducts = useMemo(() => {
+    const active = products.filter((p) => p.status !== "INACTIVE");
+    const pool = active.length > 0 ? active : products;
+    return [...pool]
+      .sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)))
+      .slice(0, 6);
+  }, [products]);
   const zonesList = cleanroom.zones.length > 0 ? cleanroom.zones : DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones;
   const safeZoneIndex = Math.min(facilityZoneIndex, zonesList.length - 1);
   const activeZone = zonesList[safeZoneIndex] || zonesList[0];
@@ -271,8 +279,8 @@ export default function PremiumWupingHomepage({
             </div>
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {products.length > 0
-                ? products.slice(0, 6).map((product) => (
+              {featuredHomeProducts.length > 0
+                ? featuredHomeProducts.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))
                 : FALLBACK_SHOWCASE_PRODUCTS.map(([title, description], index) => (
@@ -394,9 +402,13 @@ export default function PremiumWupingHomepage({
                 {facilityMediaMode === "photo" ? (
                   <>
                     <Image
-                      src={activeZone.image}
+                      src={resolveSiteImageUrl(activeZone.image)}
                       alt={activeZone.title}
                       fill
+                      unoptimized={
+                        activeZone.image.includes("/uploads/") ||
+                        activeZone.image.startsWith("http://")
+                      }
                       sizes="(max-width: 1024px) 100vw, 60vw"
                       className="object-cover"
                     />

@@ -24,6 +24,12 @@ const createProduct = z.object({
             }
             return val;
         }, z.array(z.string()).optional()),
+        imageUrls: z.preprocess((val) => {
+            if (typeof val === 'string') {
+                try { return JSON.parse(val); } catch (e) { return []; }
+            }
+            return val;
+        }, z.array(z.string()).optional()),
         specifications: z.preprocess((val) => {
             if (typeof val === 'string') {
                 try { return JSON.parse(val); } catch (e) { return {}; }
@@ -51,6 +57,18 @@ const updateProduct = z.object({
             }
             return val;
         }, z.array(z.string().trim().min(1)).max(20).optional()),
+        images: z.preprocess((val) => {
+            if (typeof val === 'string') {
+                try { return JSON.parse(val); } catch (e) { return []; }
+            }
+            return val;
+        }, z.array(z.string()).optional()),
+        imageUrls: z.preprocess((val) => {
+            if (typeof val === 'string') {
+                try { return JSON.parse(val); } catch (e) { return []; }
+            }
+            return val;
+        }, z.array(z.string()).optional()),
         specifications: z.preprocess((val) => {
             if (typeof val === 'string') {
                 try { return JSON.parse(val); } catch (e) { return {}; }

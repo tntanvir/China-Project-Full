@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { ProductStatus } from "@prisma/client";
+import { isLegacyProductImage, sanitizeProductImageList } from "./productImages";
 
 export const initialCategories = [
   { name: "PCB Fabrication", slug: "pcb-fabrication", description: "Standard and custom printed circuit board manufacturing", order: 1 },
@@ -29,7 +30,7 @@ export const initialProducts = [
       solderMask: "Gloss Green / Matte Black",
       silkscreen: "White",
     },
-    images: ["/pcbimage/10005.jpg", "/pcbimage/pcbs1.jpg"],
+    images: ["/images/generated/bare_rigid_pcb.png", "/images/generated/bare_pcb_panel_array.jpg"],
     minOrderQty: 5,
     leadTimeDays: 3,
     isFeatured: true,
@@ -52,7 +53,7 @@ export const initialProducts = [
       testing: "In-Circuit Test (ICT), Flying Probe, Functional Test",
       standard: "IPC-A-610 Class 2 / Class 3",
     },
-    images: ["/pcbimage/10012.jpg", "/pcbimage/pcbs2.jpg"],
+    images: ["/images/generated/bare_blue_enig_pcb.jpg", "/images/generated/bare_red_impedance_pcb.jpg"],
     minOrderQty: 5,
     leadTimeDays: 5,
     isFeatured: true,
@@ -75,7 +76,7 @@ export const initialProducts = [
       aspectRatio: "10:1",
       surfaceFinish: "Electroless Nickel Immersion Gold (ENIG 2u\")",
     },
-    images: ["/pcbimage/10023.jpg", "/pcbimage/10018.jpg"],
+    images: ["/images/generated/bare_hdi_pcb.png", "/images/generated/bare_black_gold_fingers.jpg"],
     minOrderQty: 5,
     leadTimeDays: 8,
     isFeatured: true,
@@ -97,7 +98,7 @@ export const initialProducts = [
       coverlay: "Amber Polyimide with Epoxy Adhesive",
       stiffeners: "FR4, Polyimide, or Stainless Steel",
     },
-    images: ["/pcbimage/10019.jpg", "/pcbimage/10020.jpg"],
+    images: ["/images/generated/bare_flex_fpc.png"],
     minOrderQty: 10,
     leadTimeDays: 6,
     isFeatured: false,
@@ -119,7 +120,7 @@ export const initialProducts = [
       controlledImpedance: "±5% Differential",
       environmentalRating: "MIL-PRF-31032 / IPC-6013",
     },
-    images: ["/pcbimage/10021.jpg", "/pcbimage/10022.jpg"],
+    images: ["/images/generated/bare_rigid_flex.png"],
     minOrderQty: 5,
     leadTimeDays: 12,
     isFeatured: true,
@@ -141,7 +142,7 @@ export const initialProducts = [
       breakdownVoltage: "> 4000V AC",
       solderMask: "High Reflectivity Super White (92% Reflectance)",
     },
-    images: ["/pcbimage/10008.jpg", "/pcbimage/pcbs1.jpg"],
+    images: ["/images/generated/bare_aluminum_mcpcb.png", "/images/generated/bare_heavy_copper.png"],
     minOrderQty: 10,
     leadTimeDays: 5,
     isFeatured: false,
@@ -163,7 +164,7 @@ export const initialProducts = [
       finish: "Immersion Silver / Hard Gold",
       operatingFrequency: "Up to 30 GHz",
     },
-    images: ["/pcbimage/10025.jpg", "/pcbimage/10018.jpg"],
+    images: ["/images/generated/bare_rogers_rf.png", "/images/generated/bare_red_impedance_pcb.jpg"],
     minOrderQty: 5,
     leadTimeDays: 10,
     isFeatured: true,
@@ -185,7 +186,7 @@ export const initialProducts = [
       material: "SUS304 Full Hard Stainless Steel",
       treatment: "Laser Cut + Electrochemical Polish + Nano Polymer",
     },
-    images: ["/pcbimage/10005.jpg"],
+    images: ["/images/generated/bare_pcb_panel_array.jpg"],
     minOrderQty: 1,
     leadTimeDays: 2,
     isFeatured: false,
@@ -207,7 +208,7 @@ export const initialProducts = [
       fluxClassification: "ROL0 No-Clean",
       refrigeration: "Store at 2°C - 10°C",
     },
-    images: ["/pcbimage/10012.jpg"],
+    images: ["/images/generated/bare_heavy_copper.png"],
     minOrderQty: 2,
     leadTimeDays: 2,
     isFeatured: false,
@@ -229,7 +230,7 @@ export const initialProducts = [
       coreThickness: "1.0mm, 1.2mm, 1.6mm",
       copperCladding: "1 oz / 1 oz (35um / 35um)",
     },
-    images: ["/pcbimage/pcbs1.jpg"],
+    images: ["/images/generated/bare_black_gold_fingers.jpg"],
     minOrderQty: 10,
     leadTimeDays: 14,
     isFeatured: false,
@@ -429,6 +430,20 @@ export const seedProductsAndCategories = async () => {
         });
       }
       console.log(`✅ Seeded ${initialProducts.length} default inventory products.`);
+    } else {
+      // Permanently migrate legacy /pcbimage/ or PCBA URLs on existing rows to verified bare-PCB images.
+      const existing = await prisma.product.findMany({
+        select: { id: true, name: true, category: true, images: true },
+      });
+      for (const prod of existing) {
+        const hasLegacy = !Array.isArray(prod.images) || prod.images.length === 0 || prod.images.some(isLegacyProductImage);
+        if (hasLegacy) {
+          await prisma.product.update({
+            where: { id: prod.id },
+            data: { images: sanitizeProductImageList(prod.images, prod.category, prod.name) },
+          });
+        }
+      }
     }
   } catch (error) {
     console.error("❌ Failed to seed products, brands and categories:", error);

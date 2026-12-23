@@ -10,6 +10,14 @@ export function resolveCatalogImageUrl(imageUrl?: string): string {
   if (imageUrl.startsWith("/uploads/")) {
     return `${getBackendOrigin()}${imageUrl}`;
   }
+  if (
+    /smt_assembly|tht_assembly|\/images\/pcba\/|\/categories\/pcb-assembly\/|\/categories\/capability\/(smt|testing)|\/categories\/pcb-manufacture\/testing|\/generated\/pcb[12]\.png|\/pcbimage\/|\/image\/pcb|images\.unsplash\.com/i.test(
+      imageUrl
+    ) &&
+    !(/^https?:\/\//i.test(imageUrl) && !/images\.unsplash\.com/i.test(imageUrl))
+  ) {
+    return "/images/generated/bare_rigid_pcb.png";
+  }
   return imageUrl;
 }
 
@@ -36,6 +44,10 @@ export const CATALOG_CATEGORIES = [
 
 export const CATALOG_PRESET_IMAGES = [
   { label: "Rigid PCB", url: "/images/generated/bare_rigid_pcb.png" },
+  { label: "Blue ENIG Bare PCB", url: "/images/generated/bare_blue_enig_pcb.jpg" },
+  { label: "Black Gold Fingers", url: "/images/generated/bare_black_gold_fingers.jpg" },
+  { label: "Red Impedance PCB", url: "/images/generated/bare_red_impedance_pcb.jpg" },
+  { label: "PCB Panel Array", url: "/images/generated/bare_pcb_panel_array.jpg" },
   { label: "HDI Microvia", url: "/images/generated/bare_hdi_pcb.png" },
   { label: "Heavy Copper", url: "/images/generated/bare_heavy_copper.png" },
   { label: "Flexible FPC", url: "/images/generated/bare_flex_fpc.png" },

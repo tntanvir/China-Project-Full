@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   ExternalLink,
+  ImagePlus,
   Layers3,
   LayoutTemplate,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  UploadCloud,
   Video,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,20 +22,121 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  BARE_PCB_IMAGE_PRESETS,
   DEFAULT_HOMEPAGE_CONTENT,
+  resolveSiteImageUrl,
   type HomepageContentConfig,
   type HomepageVisibilityConfig,
   type ReviewThemeKey,
+  type SiteImagesConfig,
 } from "@/lib/homepage-content";
 import { HomepageService } from "@/services/homepage.service";
 
 type CmsTab =
   | "stats"
+  | "images"
   | "cleanroom"
   | "advantages"
   | "process"
   | "reviews"
   | "contact";
+
+function SectionImageControl({
+  label,
+  value,
+  onChange,
+  description,
+}: {
+  label: string;
+  value: string;
+  onChange: (nextUrl: string) => void;
+  description?: string;
+}) {
+  const [isUploading, setIsUploading] = useState(false);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setIsUploading(true);
+    try {
+      const { url } = await HomepageService.uploadSectionImage(file);
+      onChange(url);
+      toast.success(`${label} uploaded.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Image upload failed.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const previewSrc = resolveSiteImageUrl(value);
+
+  return (
+    <div className="rounded-xl border border-border bg-background/60 p-3 space-y-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Label className="text-xs font-bold text-foreground">{label}</Label>
+          {description ? (
+            <p className="text-[11px] text-muted-foreground mt-0.5">{description}</p>
+          ) : null}
+        </div>
+        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition">
+          {isUploading ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <UploadCloud className="size-3.5" />
+          )}
+          <span>{isUploading ? "Uploading..." : "Upload"}</span>
+          <input
+            type="file"
+            accept="image/*"
+            disabled={isUploading}
+            onChange={handleFileChange}
+            className="sr-only"
+          />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-[128px_1fr] gap-3 items-center">
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-border bg-muted">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewSrc}
+            alt={label}
+            className="h-full w-full object-cover"
+          />
+        </div>
+        <div className="space-y-2 min-w-0">
+          <select
+            value={
+              BARE_PCB_IMAGE_PRESETS.some((p) => p.url === value) ? value : "__custom__"
+            }
+            onChange={(e) => {
+              if (e.target.value !== "__custom__") {
+                onChange(e.target.value);
+              }
+            }}
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground"
+          >
+            {BARE_PCB_IMAGE_PRESETS.map((preset) => (
+              <option key={preset.url} value={preset.url}>
+                Preset: {preset.label}
+              </option>
+            ))}
+            <option value="__custom__">Custom / Uploaded URL</option>
+          </select>
+          <Input
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="/images/generated/bare_rigid_pcb.png"
+            className="h-8 font-mono text-[11px]"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const VISIBILITY_ITEMS: Array<{ key: keyof HomepageVisibilityConfig; label: string }> = [
   { key: "show3DViewer", label: "3D Bare PCB Inspector" },
@@ -196,6 +299,7 @@ export default function AdminHomepageManager() {
         {(
           [
             { id: "stats", label: "Stats & Visibility" },
+            { id: "images", label: "Section Images" },
             { id: "cleanroom", label: "Cleanroom Plant" },
             { id: "advantages", label: "Advantages & Certs" },
             { id: "process", label: "7-Step Process" },
@@ -298,6 +402,132 @@ export default function AdminHomepageManager() {
                     />
                   </div>
                 </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Section Images (All Site Bare-PCB Photography) */}
+      {activeTab === "images" && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-emerald-500/25 bg-emerald-50/50 dark:bg-emerald-950/30 p-4 flex items-start gap-3">
+            <ImagePlus className="size-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-muted-foreground space-y-1">
+              <p className="font-bold text-foreground">
+                Central Bare-PCB Media Control (Dashboard Driven)
+              </p>
+              <p>
+                Upload high-resolution bare PCB photographs or pick any built-in studio preset. Click{" "}
+                <strong className="text-foreground">Save &amp; Publish</strong> to update live pages across the site.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-foreground">
+              Products Page Hero &amp; PCB Category Banners
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {(
+                [
+                  { key: "productsHeroPrimary", label: "Hero Card 1 — Bare PCB Fabrication" },
+                  { key: "productsHeroSecondary", label: "Hero Card 2 — High-Density ENIG Bare PCB" },
+                  { key: "productsRigid", label: "Rigid PCB Category Hero" },
+                  { key: "productsFlex", label: "Flexible PCB (FPC) Hero" },
+                  { key: "productsRigidFlex", label: "Rigid-Flex PCB Hero" },
+                  { key: "productsAluminum", label: "Aluminum Metal Core Hero" },
+                  { key: "productsRogers", label: "High Frequency Rogers RF Hero" },
+                  { key: "productsHdi", label: "Any-Layer HDI Microvia Hero" },
+                ] as Array<{
+                  key: Exclude<keyof SiteImagesConfig, "productsCapabilities">;
+                  label: string;
+                }>
+              ).map((field) => (
+                <SectionImageControl
+                  key={field.key}
+                  label={field.label}
+                  value={content.siteImages[field.key]}
+                  onChange={(url) =>
+                    setContent((prev) => ({
+                      ...prev,
+                      siteImages: { ...prev.siteImages, [field.key]: url },
+                    }))
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-foreground">
+              Products Showcase Cards (6 Cards)
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {(
+                [
+                  { key: "smt", label: "SMT / Fine-Pitch Card" },
+                  { key: "tht", label: "Heavy Copper / THT Card" },
+                  { key: "boxBuild", label: "Gold Fingers / System Card" },
+                  { key: "sourcing", label: "Production Panel Array Card" },
+                  { key: "aoiXray", label: "3D AOI & Flying Probe QA Card" },
+                  { key: "quickTurn", label: "Quick-Turn Prototype Card" },
+                ] as Array<{
+                  key: keyof SiteImagesConfig["productsCapabilities"];
+                  label: string;
+                }>
+              ).map((field) => (
+                <SectionImageControl
+                  key={field.key}
+                  label={field.label}
+                  value={content.siteImages.productsCapabilities[field.key]}
+                  onChange={(url) =>
+                    setContent((prev) => ({
+                      ...prev,
+                      siteImages: {
+                        ...prev.siteImages,
+                        productsCapabilities: {
+                          ...prev.siteImages.productsCapabilities,
+                          [field.key]: url,
+                        },
+                      },
+                    }))
+                  }
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-border bg-card p-5 space-y-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-foreground">
+              Engineering Guides, About Scope &amp; AI Factory Banners
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {(
+                [
+                  { key: "guidePcbBanner", label: "PCB Fabrication Guide Banner" },
+                  { key: "guideSecondaryBanner", label: "Secondary Technical Guide Banner" },
+                  { key: "aboutScopeDesign", label: "About Scope: Prototyping" },
+                  { key: "aboutScopeTesting", label: "About Scope: E-Test & QA" },
+                  { key: "aboutScopeMaterials", label: "About Scope: Specialty CCL" },
+                  { key: "aboutScopeHdi", label: "About Scope: HDI & Flex" },
+                  { key: "aiManufacturingBanner", label: "AI Manufacturing Hero Banner" },
+                ] as Array<{
+                  key: Exclude<keyof SiteImagesConfig, "productsCapabilities">;
+                  label: string;
+                }>
+              ).map((field) => (
+                <SectionImageControl
+                  key={field.key}
+                  label={field.label}
+                  value={content.siteImages[field.key]}
+                  onChange={(url) =>
+                    setContent((prev) => ({
+                      ...prev,
+                      siteImages: { ...prev.siteImages, [field.key]: url },
+                    }))
+                  }
+                />
               ))}
             </div>
           </div>
@@ -429,18 +659,15 @@ export default function AdminHomepageManager() {
                     className="w-full rounded-md border border-input bg-background p-2.5 text-xs"
                   />
                 </div>
-                <div>
-                  <Label className="text-[11px]">Image Path / URL</Label>
-                  <Input
-                    value={zone.image}
-                    className="font-mono text-xs"
-                    onChange={(e) => {
-                      const next = [...content.cleanroom.zones];
-                      next[idx] = { ...next[idx], image: e.target.value };
-                      setContent((p) => ({ ...p, cleanroom: { ...p.cleanroom, zones: next } }));
-                    }}
-                  />
-                </div>
+                <SectionImageControl
+                  label={`Zone 0${idx + 1} Cleanroom Photo`}
+                  value={zone.image}
+                  onChange={(url) => {
+                    const next = [...content.cleanroom.zones];
+                    next[idx] = { ...next[idx], image: url };
+                    setContent((p) => ({ ...p, cleanroom: { ...p.cleanroom, zones: next } }));
+                  }}
+                />
               </div>
             ))}
           </div>

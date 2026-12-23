@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import ApiError from "../../errors/ApiError";
 import { prisma } from "../../shared/prisma";
 import { seedProductsAndCategories } from "../../shared/seedProducts";
+import { sanitizeProductImageList } from "../../shared/productImages";
 
 const slugify = (value: string) =>
     value
@@ -223,7 +224,7 @@ const getInventory = async () => {
         await seedProductsAndCategories();
     }
 
-    return prisma.product.findMany({
+    const rows = await prisma.product.findMany({
         orderBy: [{ stock: "asc" }, { updatedAt: "desc" }],
         select: {
             id: true,
@@ -237,6 +238,11 @@ const getInventory = async () => {
             updatedAt: true,
         },
     });
+
+    return rows.map((row) => ({
+        ...row,
+        images: sanitizeProductImageList(row.images, row.category, row.name),
+    }));
 };
 
 const updateInventoryStock = async (productId: string, stock: number, status?: ProductStatus) => {
@@ -1114,6 +1120,14 @@ const updateHomepageContent = async (
         reviews: { ...current.reviews, ...(payload.reviews || {}) },
         contact: { ...current.contact, ...(payload.contact || {}) },
         visibility: { ...current.visibility, ...(payload.visibility || {}) },
+        siteImages: {
+            ...current.siteImages,
+            ...(payload.siteImages || {}),
+            productsCapabilities: {
+                ...current.siteImages.productsCapabilities,
+                ...(payload.siteImages?.productsCapabilities || {}),
+            },
+        },
     });
 
     await prisma.systemSetting.upsert({
@@ -1177,6 +1191,14 @@ const updatePricingConfig = async (payload: unknown, updatedBy?: string) => {
     return merged;
 };
 
+const uploadSiteMedia = async (file?: Express.Multer.File): Promise<{ url: string }> => {
+    if (!file) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "Image file is required.");
+    }
+    const uploaded = await fileUploader.uploadToCloudinary(file.path, "site-sections");
+    return { url: uploaded.url };
+};
+
 export const AdminService = {
     getOverview,
     getCustomers,
@@ -1222,4 +1244,5 @@ export const AdminService = {
     getHomepageContent,
     updateHomepageContent,
     resetHomepageContent,
+    uploadSiteMedia,
 };

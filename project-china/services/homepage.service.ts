@@ -59,4 +59,13 @@ export const HomepageService = {
     HomepageService.invalidatePublicCache();
     return mergeHomepageContent(data);
   },
+
+  uploadSectionImage: async (file: File): Promise<{ url: string }> => {
+    const formData = new FormData();
+    formData.append("image", file);
+    return apiRequest<{ url: string }>("/admin/media/upload", {
+      method: "POST",
+      body: formData,
+    });
+  },
 };

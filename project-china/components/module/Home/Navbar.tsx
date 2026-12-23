@@ -317,11 +317,11 @@ const pcbCategories = [
 ];
 
 const pcbaCategories = [
-  { name: "SMT Surface Mount Lines", badge: "0201 & BGA", tag: "High Speed", href: "/products?category=PCBA" },
-  { name: "Through-Hole (THT)", badge: "Wave Solder", tag: "High Power", href: "/products?category=PCBA" },
-  { name: "Box Build & Enclosures", badge: "Final Assembly", tag: "Full System", href: "/products?category=PCBA" },
-  { name: "Turnkey Parts Sourcing", badge: "DigiKey/Mouser", tag: "100% Genuine", href: "/products?category=PCBA" },
-  { name: "3D AOI & X-Ray Testing", badge: "100% Tested", tag: "Zero Defect", href: "/products?category=PCBA" },
+  { name: "SMT Surface Mount Lines", badge: "0201 & BGA", tag: "High Speed", href: "/products?category=PCBA&sub=smt" },
+  { name: "Through-Hole (THT)", badge: "Wave Solder", tag: "High Power", href: "/products?category=PCBA&sub=tht" },
+  { name: "Box Build & Enclosures", badge: "Final Assembly", tag: "Full System", href: "/products?category=PCBA&sub=box-build" },
+  { name: "Turnkey Parts Sourcing", badge: "DigiKey/Mouser", tag: "100% Genuine", href: "/products?category=PCBA&sub=sourcing" },
+  { name: "3D AOI & X-Ray Testing", badge: "100% Tested", tag: "Zero Defect", href: "/products?category=PCBA&sub=aoi-xray" },
 ];
 
 function ProductsMegaMenu({

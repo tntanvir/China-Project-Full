@@ -1,48 +1,43 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { Suspense } from "react";
+import { ProductService } from "@/services/product.service";
+import { CatalogService } from "@/services/catalog.service";
+import { HomepageService } from "@/services/homepage.service";
+import { ProductCatalogClient } from "./ProductCatalogClient";
+import ProductsLoading from "./loading";
 
 export const metadata: Metadata = {
-  title: "Products | FT PCB",
-  description: "Explore products and related information from FT PCB.",
+  title: "PCB Fabrication & Manufacturing Products | FT PCB",
+  description:
+    "Explore precision bare PCB fabrication (1-32L Rigid, Flex, Rigid-Flex, Aluminum MCPCB, Rogers RF, HDI) and production capabilities with instant quotes and free DFM review.",
 };
 
-export default function Page() {
-  const items = [
-  {
-    "title": "PCB Products",
-    "pageSlug": "pcb-products"
-  },
-  {
-    "title": "PCBA Products",
-    "pageSlug": "pcba-products"
-  }
-];
+export const dynamic = "force-dynamic";
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; sub?: string; q?: string }>;
+}) {
+  const params = await searchParams;
+  const [productsRes, catalogFamilies, homepageContent] = await Promise.all([
+    ProductService.getProducts(),
+    CatalogService.getPublicCatalogFamilies(),
+    HomepageService.getPublicContent(true),
+  ]);
+
+  const products = productsRes?.data ?? [];
 
   return (
-    <main className="premium-shell min-h-screen pb-24">
-      <div className="border-b border-border/70 bg-background/70 backdrop-blur-xl">
-        <nav className="premium-container flex items-center gap-2 py-4 text-xs font-semibold text-muted-foreground sm:text-sm">
-          <Link href="/" className="transition hover:text-primary">Home</Link>
-          <ChevronRight className="h-4 w-4" />
-          <span className="text-foreground">Products</span>
-        </nav>
-      </div>
-      <div className="premium-container mt-12">
-        <h1 className="text-4xl font-black text-foreground">Products</h1>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-          {items.map((item) => (
-            <Link 
-              key={item.pageSlug}
-              href={`/${"products"}/${item.pageSlug}`}
-              className="group block rounded-2xl border border-border bg-background p-6 transition hover:border-primary/50 hover:bg-primary/5"
-            >
-              <h2 className="text-xl font-bold text-foreground group-hover:text-primary transition">{item.title}</h2>
-              <p className="mt-2 text-sm text-muted-foreground">Explore information about {item.title.toLowerCase()}.</p>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </main>
+    <Suspense fallback={<ProductsLoading />}>
+      <ProductCatalogClient
+        products={products}
+        catalogFamilies={catalogFamilies}
+        siteImages={homepageContent.siteImages}
+        initialCategory={params.category || "all"}
+        initialSub={params.sub || "all"}
+        initialQuery={params.q || ""}
+      />
+    </Suspense>
   );
 }

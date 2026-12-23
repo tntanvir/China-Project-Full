@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   BookOpen,
@@ -11,9 +11,11 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { TablePagination } from "@/components/module/Dashboard/TablePagination";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,6 +56,10 @@ export default function AdminEngineeringInsightsPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>(GUIDE_PRESET_IMAGES[0].url);
+  const [search, setSearch] = useState("");
+  const [filterTag, setFilterTag] = useState("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +174,40 @@ export default function AdminEngineeringInsightsPage() {
       setSaving(false);
     }
   };
+
+  const uniqueTags = useMemo(
+    () => Array.from(new Set([...GUIDE_TAGS, ...items.map((i) => i.tag)])),
+    [items]
+  );
+
+  const visibleItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchesTag = filterTag === "ALL" || item.tag === filterTag;
+      const matchesSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.tag.toLowerCase().includes(q) ||
+        (item.author || "").toLowerCase().includes(q);
+      return matchesTag && matchesSearch;
+    });
+  }, [items, filterTag, search]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleItems.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = useMemo(
+    () => visibleItems.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [visibleItems, safePage, pageSize]
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterTag, search, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   return (
     <div className="space-y-6">
@@ -355,67 +395,161 @@ export default function AdminEngineeringInsightsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Guides Grid */}
-      {loading ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] p-12 text-center text-xs text-slate-500">
-          Loading engineering guides...
+      {/* Search & Tag Filter */}
+      <div className="space-y-3">
+        <div className="relative max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search guides by title, tag, or author..."
+            className="h-9 pl-9 text-xs bg-white dark:bg-[#0b1220]"
+          />
         </div>
-      ) : (
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
-            const imgSrc = resolveGuideImageUrl(item.imageUrl);
-            const isDynamic = imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterTag("ALL")}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+              filterTag === "ALL"
+                ? "bg-emerald-600 text-white"
+                : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            All ({items.length})
+          </button>
+          {uniqueTags.map((tag) => {
+            const count = items.filter((it) => it.tag === tag).length;
             return (
-              <article
-                key={item.id}
-                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] shadow-xs"
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setFilterTag(tag)}
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  filterTag === tag
+                    ? "bg-emerald-600 text-white"
+                    : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
               >
-                <div>
-                  <div className="relative aspect-[16/10] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <Image
-                      src={imgSrc}
-                      alt={item.title}
-                      fill
-                      unoptimized={isDynamic}
-                      sizes="400px"
-                      className="object-cover"
-                    />
-                    <span className="absolute left-3 top-3 rounded-md bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white">
-                      {item.tag}
-                    </span>
-                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-md bg-slate-900/80 px-2 py-0.5 text-[10px] font-bold text-white">
-                      <Clock3 className="size-2.5" />
-                      {item.readTime}
-                    </span>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{item.description}</p>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100 dark:border-slate-800 p-3 flex items-center justify-end gap-2 bg-slate-50/50 dark:bg-slate-900/40">
-                  <Button type="button" size="sm" variant="outline" onClick={() => openEditModal(item)} className="h-8 text-xs font-bold gap-1">
-                    <Pencil className="size-3.5" />
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDelete(item)}
-                    className="h-8 text-xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40 gap-1"
-                  >
-                    <Trash2 className="size-3.5" />
-                    Delete
-                  </Button>
-                </div>
-              </article>
+                {tag} ({count})
+              </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Guides List View (Table) with Pagination */}
+      {loading ? (
+        <div className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] text-xs text-slate-500">
+          <Loader2 className="size-6 animate-spin text-emerald-600" />
+          <span>Loading engineering guides...</span>
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0b1220] py-14 text-center text-xs text-slate-500">
+          No engineering guides match your search or tag filter.
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1220] shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <th className="px-4 py-3.5 w-[44%]">Guide</th>
+                  <th className="px-3 py-3.5">Tag</th>
+                  <th className="px-3 py-3.5">Author</th>
+                  <th className="px-3 py-3.5">Read Time</th>
+                  <th className="px-4 py-3.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {paginatedItems.map((item) => {
+                  const imgSrc = resolveGuideImageUrl(item.imageUrl);
+                  const isDynamic = imgSrc.includes("/uploads/") || imgSrc.startsWith("http://");
+                  return (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/40"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative h-12 w-18 shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                            <Image
+                              src={imgSrc}
+                              alt={item.title}
+                              fill
+                              unoptimized={isDynamic}
+                              sizes="72px"
+                              className="object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-[13px] text-slate-900 dark:text-white max-w-[300px]">
+                              {item.title}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400 max-w-[320px]">
+                              {item.description}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-md bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                          {item.tag}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300 font-medium">
+                        {item.author || "Feitian CAM Engineering Desk"}
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10.5px] font-bold text-slate-700 dark:text-slate-300">
+                          <Clock3 className="size-3" />
+                          {item.readTime}
+                        </span>
+                      </td>
+
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditModal(item)}
+                            className="h-8 text-xs font-bold gap-1 rounded-lg"
+                          >
+                            <Pencil className="size-3.5" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleDelete(item)}
+                            className="h-8 text-xs font-bold text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40 gap-1 rounded-lg"
+                          >
+                            <Trash2 className="size-3.5" />
+                            Delete
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePagination
+            totalItems={visibleItems.length}
+            currentPage={safePage}
+            pageSize={pageSize}
+            itemLabel="guides"
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
     </div>

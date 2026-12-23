@@ -2,19 +2,36 @@ import { Cpu, ShieldCheck, Zap, Factory, BrainCircuit, Activity } from "lucide-r
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { HomepageService } from "@/services/homepage.service";
+import { DEFAULT_SITE_IMAGES, resolveSiteImageUrl } from "@/lib/homepage-content";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "AI-Powered PCB Manufacturing | Smart Factory",
   description: "Experience the future of PCB manufacturing with our AI-driven Smart Factory. Machine learning AOI, AI DFM checks, and automated SMT assembly.",
 };
 
-export default function AILandingPage() {
+export default async function AILandingPage() {
+  const homeContent = await HomepageService.getPublicContent(true);
+  const bannerSrc = resolveSiteImageUrl(
+    homeContent.siteImages?.aiManufacturingBanner,
+    DEFAULT_SITE_IMAGES.aiManufacturingBanner
+  );
   return (
     <div className="bg-[#0A0A10] text-white min-h-screen selection:bg-fuchsia-500/30">
       
       {/* Hero Section */}
       <section className="relative overflow-hidden pt-24 pb-32">
-        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1639322537228-f710d846310a?q=80&w=2532&auto=format&fit=crop')] bg-cover bg-center opacity-10"></div>
+        <Image
+          src={bannerSrc}
+          alt="ISO Class 7 PCB cleanroom facility"
+          fill
+          priority
+          unoptimized={bannerSrc.includes("/uploads/") || bannerSrc.startsWith("http://")}
+          sizes="100vw"
+          className="object-cover opacity-20"
+        />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent to-[#0A0A10]"></div>
         
         <div className="max-w-5xl mx-auto px-4 relative z-10 text-center">

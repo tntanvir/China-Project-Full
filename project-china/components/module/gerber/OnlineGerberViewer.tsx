@@ -15,7 +15,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  FileArchive,
   FileCheck2,
   Grid3X3,
   Hand,
@@ -72,9 +71,6 @@ interface MeasurePoint {
   xMm: number;
   yMm: number;
 }
-
-const SAMPLE_ZIP_URL = "/samples/Gerber_PCB_Bluetooth_Headset_V0.1_FINAL.zip";
-const SAMPLE_ZIP_NAME = "Gerber_PCB_Bluetooth_Headset_V0.1_FINAL.zip";
 
 const SUPPORTED_CAD_TOOLS = [
   "EasyEDA / Pro",
@@ -323,24 +319,6 @@ export default function OnlineGerberViewer() {
       setIsParsing(false);
     }
   }, []);
-
-  // Load bundled sample Gerber ZIP
-  const handleLoadSample = useCallback(async () => {
-    setParseError(null);
-    setIsParsing(true);
-    try {
-      const res = await fetch(SAMPLE_ZIP_URL);
-      if (!res.ok) throw new Error("Could not fetch sample Gerber archive.");
-      const blob = await res.blob();
-      const sampleFile = new File([blob], SAMPLE_ZIP_NAME, { type: "application/zip" });
-      await handleFiles(sampleFile);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to load sample Gerber.";
-      setParseError(msg);
-      toast.error(msg);
-      setIsParsing(false);
-    }
-  }, [handleFiles]);
 
   // Auto-fit when a project loads or tab/rotation changes
   useEffect(() => {
@@ -808,15 +786,6 @@ export default function OnlineGerberViewer() {
                     >
                       <Upload className="size-4" />
                       <span>Upload Gerber / ZIP File</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleLoadSample()}
-                      className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 px-5 py-3 text-sm font-extrabold text-emerald-800 dark:text-emerald-300 transition active:scale-95 cursor-pointer"
-                    >
-                      <FileArchive className="size-4" />
-                      <span>Load Sample: Bluetooth Headset V0.1</span>
                     </button>
                   </div>
 

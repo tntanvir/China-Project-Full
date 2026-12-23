@@ -12,6 +12,7 @@ export interface IProduct {
   description?: string;
   specifications?: Record<string, unknown> | string;
   images: string[];
+  tags?: string[];
   minOrderQty?: number;
   leadTimeDays?: number;
   isFeatured: boolean;
@@ -80,6 +81,11 @@ export const ProductService = {
     };
   }),
 
+  listProducts: async (): Promise<IProduct[]> => {
+    const data = await apiRequest<IProduct[]>("/products", { cache: "no-store" });
+    return Array.isArray(data) ? data : [];
+  },
+
   getProductById: cache(async (id: string) => {
     return apiRequest<IProduct>(`/products/${id}`);
   }),
@@ -97,6 +103,7 @@ export const ProductService = {
     rating?: number;
     tags?: string[];
     specifications?: Record<string, unknown>;
+    imageUrls?: string[];
     images?: File[];
   }) => {
     const formData = new FormData();
@@ -112,6 +119,7 @@ export const ProductService = {
     if (payload.rating !== undefined) formData.append("rating", String(payload.rating));
     if (payload.tags) formData.append("tags", JSON.stringify(payload.tags));
     if (payload.specifications) formData.append("specifications", JSON.stringify(payload.specifications));
+    if (payload.imageUrls !== undefined) formData.append("imageUrls", JSON.stringify(payload.imageUrls));
     payload.images?.forEach((file) => formData.append("images", file));
 
     return apiRequest<IProduct>("/products", {
@@ -120,12 +128,18 @@ export const ProductService = {
     });
   },
 
-  updateProduct: async (id: string, payload: Partial<IProduct> & { images?: File[] }) => {
+  updateProduct: async (
+    id: string,
+    payload: Omit<Partial<IProduct>, "images"> & { imageUrls?: string[]; images?: File[] }
+  ) => {
     const formData = new FormData();
     Object.entries(payload).forEach(([key, value]) => {
-      if (key === "images" || value === undefined) return;
+      if (key === "images" || key === "imageUrls" || value === undefined) return;
       formData.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
     });
+    if (payload.imageUrls !== undefined) {
+      formData.append("imageUrls", JSON.stringify(payload.imageUrls));
+    }
     payload.images?.forEach((file) => formData.append("images", file));
 
     return apiRequest<IProduct>(`/products/${id}`, {

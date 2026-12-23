@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import { resolveProductImageUrl } from "@/lib/homepage-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -747,10 +748,11 @@ export default function AdminInventoryManager() {
                     const stock = product.stock || 0;
                     const price = Number(product.price) || 0;
                     const valuation = stock * price;
-                    const imageSrc =
-                      product.images && product.images.length > 0
-                        ? product.images[0]
-                        : "/pcbimage/10005.jpg";
+                    const imageSrc = resolveProductImageUrl(
+                      product.images?.[0],
+                      product.category,
+                      product.name
+                    );
 
                     const isOutOfStock = stock === 0;
                     const isLowStock = stock > 0 && stock <= 50;
@@ -769,6 +771,9 @@ export default function AdminInventoryManager() {
                                 src={imageSrc}
                                 alt={product.name}
                                 fill
+                                unoptimized={
+                                  imageSrc.includes("/uploads/") || imageSrc.startsWith("http://")
+                                }
                                 className="object-cover"
                                 onError={(e) => {
                                   // Fallback to placeholder if image fails
@@ -892,16 +897,24 @@ export default function AdminInventoryManager() {
                         </TableCell>
 
                         {/* 8. Sticky Action */}
-                        <TableCell className="w-[140px] min-w-[140px] sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 text-right pr-4 align-middle py-3.5 whitespace-nowrap shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.4)] group-hover:bg-slate-50/95 dark:group-hover:bg-slate-800/95 transition-colors">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleOpenEdit(product)}
-                            className="h-8 text-xs font-bold text-emerald-700 bg-emerald-50/60 hover:bg-emerald-600 hover:text-white dark:text-emerald-400 dark:bg-emerald-950/40 dark:hover:bg-emerald-600 dark:hover:text-white gap-1.5 rounded-xl border-emerald-300 dark:border-emerald-800 shadow-2xs transition-all cursor-pointer"
-                          >
-                            <Edit className="size-3.5" />
-                            <span>Adjust Stock</span>
-                          </Button>
+                        <TableCell className="w-[210px] min-w-[210px] sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 text-right pr-4 align-middle py-3.5 whitespace-nowrap shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.06)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.4)] group-hover:bg-slate-50/95 dark:group-hover:bg-slate-800/95 transition-colors">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Link
+                              href={`/admin/products?search=${encodeURIComponent(product.name)}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 transition-colors"
+                            >
+                              <Edit className="size-3" />
+                              <span>Edit</span>
+                            </Link>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenEdit(product)}
+                              className="h-8 text-xs font-bold text-emerald-700 bg-emerald-50/60 hover:bg-emerald-600 hover:text-white dark:text-emerald-400 dark:bg-emerald-950/40 dark:hover:bg-emerald-600 dark:hover:text-white gap-1.5 rounded-xl border-emerald-300 dark:border-emerald-800 shadow-2xs transition-all cursor-pointer"
+                            >
+                              <span>Stock</span>
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

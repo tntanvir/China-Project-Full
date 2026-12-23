@@ -1,21 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ShoppingCart, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import type { IProduct } from "@/services/product.service";
+import {
+  getProductBarePcbFallback,
+  resolveProductImageUrl,
+} from "@/lib/homepage-content";
 import { useCartStore } from "@/store/cartStore";
-
-const DEFAULT_PCB_IMAGE = "/images/generated/bare_rigid_pcb.png";
 
 export function ProductCard({ product }: { product: IProduct }) {
   const addItem = useCartStore((state) => state.addItem);
-  const [imgSrc, setImgSrc] = useState<string>(
-    product.images?.[0] || DEFAULT_PCB_IMAGE
+  const fallbackImage = getProductBarePcbFallback(product.category, product.name);
+  const resolvedPrimary = resolveProductImageUrl(
+    product.images?.[0],
+    product.category,
+    product.name
   );
+  const [imgSrc, setImgSrc] = useState<string>(resolvedPrimary);
+
+  useEffect(() => {
+    setImgSrc(resolvedPrimary);
+  }, [resolvedPrimary]);
 
   const handleAddToCart = () => {
     addItem(product, 1);
@@ -32,9 +42,10 @@ export function ProductCard({ product }: { product: IProduct }) {
             src={imgSrc}
             alt={product.name}
             fill
+            unoptimized={imgSrc.includes("/uploads/") || imgSrc.startsWith("http://")}
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-            onError={() => setImgSrc(DEFAULT_PCB_IMAGE)}
+            onError={() => setImgSrc(fallbackImage)}
           />
         </div>
       </Link>

@@ -1,6 +1,7 @@
 import { prisma } from "../../shared/prisma";
 import { Product } from "@prisma/client";
 import { fileUploader } from "../../helper/fileUploader";
+import { sanitizeProductImageList } from "../../shared/productImages";
 
 const parseJsonValue = (value: any, fallback: any) => {
     if (value === undefined || value === null || value === "") {
@@ -50,6 +51,7 @@ const toBoolean = (value: any, fallback = false) => {
 
 const normalizeProductPayload = (payload: any) => {
     const data: any = { ...payload };
+    delete data.imageUrls;
 
     if (payload.price !== undefined) data.price = toFloat(payload.price);
     if (payload.stock !== undefined) data.stock = toInt(payload.stock);
@@ -59,7 +61,11 @@ const normalizeProductPayload = (payload: any) => {
     if (payload.isFeatured !== undefined) data.isFeatured = toBoolean(payload.isFeatured);
     if (payload.tags !== undefined) data.tags = parseJsonValue(payload.tags, []);
     if (payload.specifications !== undefined) data.specifications = parseJsonValue(payload.specifications, {});
-    if (payload.images !== undefined) data.images = parseJsonValue(payload.images, []);
+    if (payload.imageUrls !== undefined) {
+        data.images = parseJsonValue(payload.imageUrls, []);
+    } else if (payload.images !== undefined) {
+        data.images = parseJsonValue(payload.images, []);
+    }
 
     return data;
 };
@@ -110,49 +116,57 @@ const getAllProducts = async (filters: any) => {
         orderBy: { createdAt: "desc" },
     });
 
-    return result;
+    return result.map((product) => ({
+        ...product,
+        images: sanitizeProductImageList(product.images, product.category, product.name),
+    }));
 };
 
 const getProductById = async (id: string): Promise<Product | null> => {
     const result = await prisma.product.findUnique({
         where: { id },
     });
-    return result;
+    if (!result) return null;
+    return {
+        ...result,
+        images: sanitizeProductImageList(result.images, result.category, result.name),
+    };
 };
 
 const updateProduct = async (id: string, payload: any, files: any): Promise<Product> => {
     const normalizedPayload = normalizeProductPayload(payload);
-    let newImages: string[] = Array.isArray(normalizedPayload.images) ? normalizedPayload.images : [];
-
-    // Handle new image uploads
-    if (files && files.length > 0) {
-        for (const file of files) {
-            const uploaded = await fileUploader.uploadToCloudinary(file.path, "products");
-            newImages.push(uploaded.url);
-        }
-    }
-
     const existingProduct = await prisma.product.findUnique({ where: { id } });
     if (!existingProduct) {
         throw new Error("Product not found");
     }
 
-    // Append new images to existing ones if any are uploaded
-    const images = newImages.length > 0 ? [...existingProduct.images, ...newImages] : existingProduct.images;
+    const hasExplicitImages = payload.imageUrls !== undefined || payload.images !== undefined;
+    const baseImages: string[] = hasExplicitImages && Array.isArray(normalizedPayload.images)
+        ? [...normalizedPayload.images]
+        : [...existingProduct.images];
+
+    // Append newly uploaded files
+    const uploadedFiles = Array.isArray(files) ? files : [];
+    for (const file of uploadedFiles) {
+        const uploaded = await fileUploader.uploadToCloudinary(file.path, "products");
+        baseImages.push(uploaded.url);
+    }
+
+    const dataToUpdate: any = { ...normalizedPayload };
+    if (hasExplicitImages || uploadedFiles.length > 0) {
+        dataToUpdate.images = baseImages.slice(0, 5);
+    } else {
+        delete dataToUpdate.images;
+    }
 
     // Update slug if name is changed
-    let slug = existingProduct.slug;
     if (normalizedPayload.name && normalizedPayload.name !== existingProduct.name) {
-        slug = normalizedPayload.name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
+        dataToUpdate.slug = normalizedPayload.name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
     }
 
     const result = await prisma.product.update({
         where: { id },
-        data: {
-            ...normalizedPayload,
-            slug,
-            images,
-        },
+        data: dataToUpdate,
     });
 
     return result;

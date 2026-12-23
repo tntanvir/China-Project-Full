@@ -54,5 +54,6 @@ router.post("/site-videos/reset", AdminController.resetSiteVideos);
 router.get("/homepage-content", AdminController.getHomepageContent);
 router.put("/homepage-content", AdminController.updateHomepageContent);
 router.post("/homepage-content/reset", AdminController.resetHomepageContent);
+router.post("/media/upload", fileUploader.upload.single("image"), AdminController.uploadSiteMedia);
 
 export const adminRoutes = router;

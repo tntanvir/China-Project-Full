@@ -84,6 +84,32 @@ export interface HomepageVisibilityConfig {
     showContact: boolean;
 }
 
+export interface SiteImagesConfig {
+    productsHeroPrimary: string;
+    productsHeroSecondary: string;
+    productsRigid: string;
+    productsFlex: string;
+    productsRigidFlex: string;
+    productsAluminum: string;
+    productsRogers: string;
+    productsHdi: string;
+    productsCapabilities: {
+        smt: string;
+        tht: string;
+        boxBuild: string;
+        sourcing: string;
+        aoiXray: string;
+        quickTurn: string;
+    };
+    guidePcbBanner: string;
+    guideSecondaryBanner: string;
+    aboutScopeDesign: string;
+    aboutScopeTesting: string;
+    aboutScopeMaterials: string;
+    aboutScopeHdi: string;
+    aiManufacturingBanner: string;
+}
+
 export interface HomepageContentConfig {
     stats: HomepageStatItem[];
     cleanroom: HomepageCleanroomConfig;
@@ -92,6 +118,48 @@ export interface HomepageContentConfig {
     reviews: HomepageReviewsConfig;
     contact: HomepageContactConfig;
     visibility: HomepageVisibilityConfig;
+    siteImages: SiteImagesConfig;
+}
+
+export const DEFAULT_SITE_IMAGES: SiteImagesConfig = {
+    productsHeroPrimary: "/images/generated/bare_rigid_pcb.png",
+    productsHeroSecondary: "/images/generated/bare_blue_enig_pcb.jpg",
+    productsRigid: "/images/generated/bare_rigid_pcb.png",
+    productsFlex: "/images/generated/bare_flex_fpc.png",
+    productsRigidFlex: "/images/generated/bare_rigid_flex.png",
+    productsAluminum: "/images/generated/bare_aluminum_mcpcb.png",
+    productsRogers: "/images/generated/bare_rogers_rf.png",
+    productsHdi: "/images/generated/bare_hdi_pcb.png",
+    productsCapabilities: {
+        smt: "/images/generated/bare_blue_enig_pcb.jpg",
+        tht: "/images/generated/bare_heavy_copper.png",
+        boxBuild: "/images/generated/bare_black_gold_fingers.jpg",
+        sourcing: "/images/generated/bare_pcb_panel_array.jpg",
+        aoiXray: "/images/cleanroom/aoi-flying-probe.jpg",
+        quickTurn: "/images/generated/bare_red_impedance_pcb.jpg",
+    },
+    guidePcbBanner: "/images/generated/bare_hdi_pcb.png",
+    guideSecondaryBanner: "/images/generated/bare_blue_enig_pcb.jpg",
+    aboutScopeDesign: "/images/generated/bare_rigid_pcb.png",
+    aboutScopeTesting: "/images/cleanroom/aoi-flying-probe.jpg",
+    aboutScopeMaterials: "/images/generated/bare_rogers_rf.png",
+    aboutScopeHdi: "/images/generated/bare_hdi_pcb.png",
+    aiManufacturingBanner: "/images/cleanroom/ldi-cleanroom.jpg",
+};
+
+const LEGACY_PCBA_IMAGE_PATTERN =
+    /smt_assembly|tht_assembly|\/images\/pcba\/|\/categories\/pcb-assembly\/|\/categories\/capability\/(smt|testing)|\/categories\/pcb-manufacture\/testing|\/generated\/pcb[12]\.png|\/pcbimage\/|\/image\/pcb|images\.unsplash\.com/i;
+
+export function sanitizeBarePcbImageUrl(url: string | undefined, fallback: string): string {
+    const trimmed = typeof url === "string" ? url.trim() : "";
+    if (!trimmed) return fallback;
+    if (trimmed.startsWith("/uploads/") || (/^https?:\/\//i.test(trimmed) && !/images\.unsplash\.com/i.test(trimmed))) {
+        return trimmed;
+    }
+    if (LEGACY_PCBA_IMAGE_PATTERN.test(trimmed)) {
+        return fallback;
+    }
+    return trimmed;
 }
 
 export const HOMEPAGE_CONTENT_SETTING_KEY = "homepage_cms_v1";
@@ -414,6 +482,7 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContentConfig = {
         showGuides: true,
         showContact: true,
     },
+    siteImages: DEFAULT_SITE_IMAGES,
 };
 
 export function mergeHomepageContent(raw: unknown): HomepageContentConfig {
@@ -421,6 +490,13 @@ export function mergeHomepageContent(raw: unknown): HomepageContentConfig {
         return DEFAULT_HOMEPAGE_CONTENT;
     }
     const r = raw as Partial<HomepageContentConfig>;
+    const rawImages = (r.siteImages || {}) as Partial<SiteImagesConfig>;
+    const rawCaps = (rawImages.productsCapabilities || {}) as Partial<SiteImagesConfig["productsCapabilities"]>;
+    const dImg = DEFAULT_SITE_IMAGES;
+    const rawZones =
+        Array.isArray(r.cleanroom?.zones) && r.cleanroom.zones.length > 0
+            ? r.cleanroom.zones
+            : DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones;
 
     return {
         stats: Array.isArray(r.stats) && r.stats.length > 0 ? r.stats : DEFAULT_HOMEPAGE_CONTENT.stats,
@@ -431,10 +507,13 @@ export function mergeHomepageContent(raw: unknown): HomepageContentConfig {
                 Array.isArray(r.cleanroom?.metrics) && r.cleanroom.metrics.length > 0
                     ? r.cleanroom.metrics
                     : DEFAULT_HOMEPAGE_CONTENT.cleanroom.metrics,
-            zones:
-                Array.isArray(r.cleanroom?.zones) && r.cleanroom.zones.length > 0
-                    ? r.cleanroom.zones
-                    : DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones,
+            zones: rawZones.map((zone, idx) => {
+                const fb = DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones[idx % DEFAULT_HOMEPAGE_CONTENT.cleanroom.zones.length];
+                return {
+                    ...zone,
+                    image: sanitizeBarePcbImageUrl(zone?.image, fb.image),
+                };
+            }),
         },
         advantages: {
             ...DEFAULT_HOMEPAGE_CONTENT.advantages,
@@ -475,6 +554,31 @@ export function mergeHomepageContent(raw: unknown): HomepageContentConfig {
         visibility: {
             ...DEFAULT_HOMEPAGE_CONTENT.visibility,
             ...(r.visibility || {}),
+        },
+        siteImages: {
+            productsHeroPrimary: sanitizeBarePcbImageUrl(rawImages.productsHeroPrimary, dImg.productsHeroPrimary),
+            productsHeroSecondary: sanitizeBarePcbImageUrl(rawImages.productsHeroSecondary, dImg.productsHeroSecondary),
+            productsRigid: sanitizeBarePcbImageUrl(rawImages.productsRigid, dImg.productsRigid),
+            productsFlex: sanitizeBarePcbImageUrl(rawImages.productsFlex, dImg.productsFlex),
+            productsRigidFlex: sanitizeBarePcbImageUrl(rawImages.productsRigidFlex, dImg.productsRigidFlex),
+            productsAluminum: sanitizeBarePcbImageUrl(rawImages.productsAluminum, dImg.productsAluminum),
+            productsRogers: sanitizeBarePcbImageUrl(rawImages.productsRogers, dImg.productsRogers),
+            productsHdi: sanitizeBarePcbImageUrl(rawImages.productsHdi, dImg.productsHdi),
+            productsCapabilities: {
+                smt: sanitizeBarePcbImageUrl(rawCaps.smt, dImg.productsCapabilities.smt),
+                tht: sanitizeBarePcbImageUrl(rawCaps.tht, dImg.productsCapabilities.tht),
+                boxBuild: sanitizeBarePcbImageUrl(rawCaps.boxBuild, dImg.productsCapabilities.boxBuild),
+                sourcing: sanitizeBarePcbImageUrl(rawCaps.sourcing, dImg.productsCapabilities.sourcing),
+                aoiXray: sanitizeBarePcbImageUrl(rawCaps.aoiXray, dImg.productsCapabilities.aoiXray),
+                quickTurn: sanitizeBarePcbImageUrl(rawCaps.quickTurn, dImg.productsCapabilities.quickTurn),
+            },
+            guidePcbBanner: sanitizeBarePcbImageUrl(rawImages.guidePcbBanner, dImg.guidePcbBanner),
+            guideSecondaryBanner: sanitizeBarePcbImageUrl(rawImages.guideSecondaryBanner, dImg.guideSecondaryBanner),
+            aboutScopeDesign: sanitizeBarePcbImageUrl(rawImages.aboutScopeDesign, dImg.aboutScopeDesign),
+            aboutScopeTesting: sanitizeBarePcbImageUrl(rawImages.aboutScopeTesting, dImg.aboutScopeTesting),
+            aboutScopeMaterials: sanitizeBarePcbImageUrl(rawImages.aboutScopeMaterials, dImg.aboutScopeMaterials),
+            aboutScopeHdi: sanitizeBarePcbImageUrl(rawImages.aboutScopeHdi, dImg.aboutScopeHdi),
+            aiManufacturingBanner: sanitizeBarePcbImageUrl(rawImages.aiManufacturingBanner, dImg.aiManufacturingBanner),
         },
     };
 }

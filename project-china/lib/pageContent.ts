@@ -25,7 +25,7 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
     "company-profile": {
       tagline: "Pioneering the AI-Driven Electronics Era",
       description: "Founded on the principles of precision and innovation, Wuping Feitian Electronic Technology Company Limited has evolved into a global leader in PCB manufacturing. By integrating Artificial Intelligence into our Smart Factory infrastructure, we deliver unparalleled quality and speed.",
-      heroImage: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=2000&auto=format&fit=crop",
+      heroImage: "/images/cleanroom/ldi-cleanroom.jpg",
       stats: [
         { label: "Years Experience", value: "15+" },
         { label: "Global Clients", value: "10,000+" },
@@ -40,7 +40,7 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
     "rigid-pcb": {
       tagline: "High-Density, Rock-Solid Reliability",
       description: "Our Rigid PCBs form the backbone of modern electronics. From 1 to 32 layers, we utilize advanced laser drilling and AI-monitored lamination to ensure every board withstands the most demanding electrical and thermal environments.",
-      heroImage: "https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=2000&auto=format&fit=crop",
+      heroImage: "/images/generated/bare_rigid_pcb.png",
       stats: [
         { label: "Max Layers", value: "32L" },
         { label: "Min Trace/Space", value: "3/3 mil" },
@@ -55,7 +55,7 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
     "smt": {
       tagline: "Automated, AI-Optimized Surface Mount Technology",
       description: "Our Surface Mount Technology (SMT) lines are the heart of our PCBA service. Powered by AI-driven pick-and-place machines and 3D AOI inspection, we can place the smallest 01005 components with absolute precision at blazing speeds.",
-      heroImage: "https://images.unsplash.com/photo-1563207153-f404bf989bfd?q=80&w=2000&auto=format&fit=crop",
+      heroImage: "/images/generated/bare_blue_enig_pcb.jpg",
       stats: [
         { label: "Placement Speed", value: "100k CPH" },
         { label: "Min Component Size", value: "01005" },
@@ -70,7 +70,7 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
     "pcb-products": {
       tagline: "Any Board, Any Complexity",
       description: "Explore our massive range of PCB products. Whether you need standard FR4 for consumer electronics or high-frequency Rogers boards for aerospace applications, our AI-powered factory can manufacture it.",
-      heroImage: "https://images.unsplash.com/photo-1639322537228-f710d846310a?q=80&w=2000&auto=format&fit=crop",
+      heroImage: "/images/generated/bare_hdi_pcb.png",
       stats: [
         { label: "Product Types", value: "50+" },
         { label: "Material Options", value: "100+" },
@@ -87,9 +87,9 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
       description: sectionSlug === 'pcb-assembly' 
         ? "Our PCBA overview highlights our turnkey assembly solutions. We handle component sourcing, SMT placement, DIP soldering, and final enclosure assembly, acting as your ultimate production partner."
         : "Our manufacturing overview details our step-by-step PCB fabrication process. From front-end CAM engineering to final electrical testing, we maintain strict ISO 9001 compliance powered by AI oversight.",
-      heroImage: sectionSlug === 'pcb-assembly' 
-        ? "https://images.unsplash.com/photo-1555664424-778a1e5e1b48?q=80&w=2000&auto=format&fit=crop"
-        : "https://images.unsplash.com/photo-1580894742597-87bc8789db3d?q=80&w=2000&auto=format&fit=crop",
+      heroImage: sectionSlug === 'pcb-assembly'
+        ? "/images/generated/bare_pcb_panel_array.jpg"
+        : "/images/cleanroom/vcp-enig-plating.jpg",
       stats: [
         { label: "ISO Certified", value: "9001:2015" },
         { label: "Quality Checks", value: "25+ Steps" },
@@ -112,7 +112,7 @@ export function getPageContent(pageSlug: string, sectionSlug: string, pageTitle:
   return {
     tagline: `Advanced Solutions for ${pageTitle}`,
     description: `At Wuping Feitian Electronic Technology, our ${pageTitle} services represent the pinnacle of modern manufacturing. By utilizing state-of-the-art equipment and AI-assisted workflows, we guarantee that every aspect of ${pageTitle.toLowerCase()} meets the highest global standards. Our engineering team is ready to support your most complex requirements.`,
-    heroImage: "https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=2000&auto=format&fit=crop",
+    heroImage: "/images/generated/bare_red_impedance_pcb.jpg",
     stats: [
       { label: "Precision", value: "Maximum" },
       { label: "Efficiency", value: "AI-Optimized" },

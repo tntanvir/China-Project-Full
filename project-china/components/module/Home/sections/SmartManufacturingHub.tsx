@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -89,12 +89,12 @@ const mediaItems = [
   {
     title: "PCB Manufacturing",
     type: "Gallery slot",
-    src: "/pcbimage/pcbs1.jpg",
+    src: "/images/generated/bare_pcb_panel_array.jpg",
   },
   {
-    title: "Assembly Showcase",
+    title: "Bare PCB Showcase",
     type: "Product media",
-    src: "/image/pcb5.png",
+    src: "/images/generated/bare_black_gold_fingers.jpg",
   },
 ];
 
@@ -327,7 +327,7 @@ export default function SmartManufacturingHub() {
 
               <div className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
                 <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-card">
-                  <Image src="/pcbimage/pcbs3.jpg" alt="Factory video poster" fill sizes="(max-width: 1024px) 100vw, 60vw" className="object-cover" />
+                  <Image src="/images/cleanroom/ldi-cleanroom.jpg" alt="Factory video poster" fill sizes="(max-width: 1024px) 100vw, 60vw" className="object-cover" />
                   <div className="absolute inset-0 bg-black/35" />
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className="flex h-16 w-16 items-center justify-center rounded-full bg-background/95 text-foreground shadow-lg">

@@ -50,7 +50,7 @@ const homepagePages: IPage[] = [
       ctaPrimary: "Smart Quote",
       ctaSecondary: "PCBA Services",
     },
-    images: ["/image/pcb1.png"],
+    images: ["/images/generated/bare_rigid_pcb.png"],
     videos: [],
     status: "PUBLISHED",
     createdAt: now,
@@ -63,7 +63,7 @@ const homepagePages: IPage[] = [
     title: "About FT PCB",
     content:
       "FT PCB provides PCB fabrication and assembly services for prototypes, startups, and production teams.",
-    images: ["/image/pcb2.png"],
+    images: ["/images/generated/bare_blue_enig_pcb.jpg"],
     specifications: {
       stats: [
         { label: "Years", value: "15+" },
@@ -83,7 +83,7 @@ const homepagePages: IPage[] = [
     title: "Manufacturing Capability",
     content:
       "From rigid PCB to SMT assembly, our static showcase highlights the main capabilities without backend APIs.",
-    images: ["/image/pcb3.png"],
+    images: ["/images/generated/bare_hdi_pcb.png"],
     specifications: {
       features: [
         {
@@ -112,7 +112,7 @@ const homepagePages: IPage[] = [
     title: "Contact Engineering",
     content:
       "Reach the team through the contact page. Backend submission APIs have been removed from this build.",
-    images: ["/image/pcb4.png"],
+    images: ["/images/cleanroom/aoi-flying-probe.jpg"],
     specifications: {
       email: "ft-osr@feitianpcb.com",
       factoryAddress: "Yanqian Industrial Cluster, Wuping County, Longyan City, Fujian Province, China",
